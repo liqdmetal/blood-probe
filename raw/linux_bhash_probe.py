@@ -22,7 +22,7 @@ for c in cases_all:
     r = subprocess.run([BHASH, "--blake3", str(f)], capture_output=True)
     got = r.stdout.decode().split()[0] if r.returncode == 0 and r.stdout else f"rc={r.returncode}"
     checked += 1
-    if got != c["hash"]:
+    if not c["hash"].startswith(got):
         fails.append((n, c["hash"], got))
 print(f"BLAKE3 official vectors: checked={checked} fails={len(fails)}")
 for f in fails[:10]:

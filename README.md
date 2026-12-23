@@ -10,7 +10,7 @@ Differential-testing probes, issue reports, and suggested patches for the Blood 
 ## Layout
 
 - `RESULTS.md` — report, all rounds (Windows tool differentials, dev build on the lab 3090, jq.test conformance, patches).
-- `issues/01..20-*.md` and `*.patch` — upstream issue bodies, comments and diffs as posted.
+- `issues/01..22-*.md` and `*.patch` — upstream issue bodies, comments and diffs as posted.
 - `raw/` — differential/fuzz/probe scripts, plus `apply_*.py` scripts that patch a `dev` source tree.
 - `raw/run_jqtest_diff.py` needs jq's own `tests/jq.test` (from jq 1.8.2, MIT), not committed here.
 - `raw/setup3090_*.sh` — recipe for building `dev` from prebuilt release artifacts (no repo clone on the Windows box).
@@ -35,6 +35,7 @@ Differential-testing probes, issue reports, and suggested patches for the Blood 
 - #2758 bgrep `-U --json` merges consecutive lines into one match record where rg emits one per line
 - #2759 bgrep `-U --vimgrep` emits an extra `:1:1:` row for a zero-length submatch at column 1
 - #2760 bmd list stays tight when an item is only an unterminated HTML block opener separated by a blank line — patch verified (pkg/md/scan.blood `p.separated` on `.Raw` blank lines)
+- #2969 bawk2 comparing a nonexistent field with a number is inconsistent (static-field literal fast path string-compares; variable/dynamic-index slow path numeric-compares via `Uninit`); POSIX text + busybox awk vs gawk/goawk matrix, root cause and fix direction in `apps/bawk2/vm/format.blood`
 - #2493 closed upstream by commit `55228f38` (PR #2723, docs examples fix)
 
 All issues and comments are posted on `anomalyco/blood` (which does not accept outside pull requests; suggested patches live in issue comments).

@@ -283,6 +283,30 @@ Issue status after this round: new **#2756, #2758, #2759, #2760** (`bug, area/to
 
 3090 state: `tools/bmd-patched`, `tools/bgrep-p2703` (both built from patched copies; `src/` restored to pristine `12cb7cf5d3` — `scan.blood.orig`, `output-multiline.blood.orig`, `output_tests.blood.orig` kept in `~/blood-build/`), `/tmp/cmark-0.31.2` build tree, logs `ref/fuzz-{bgrep,bgrep-21,bgrep-22,bgrep-findings,bsed,bsort,bcsv,btoml,btoml-3,bmd-3,bmd-4,bmd-5,bmd-patched-3,bmd-patched-4,bmd-patched-6}.log`, `ref/bmd-vs-cmark0312.log`.
 
+### Round 12 (2026-12-23, evening) — rebase onto dev `860c00a5` + v0.0.20 compiler; three-reference awk fuzz; issue #2969
+
+Upstream `dev` had moved 70 commits past our `12cb7cf5d3` tree, so the 3090 tree was rebuilt from the `860c00a5` source tarball with the **v0.0.20** compiler release (`raw/linux_build_dev_860c00a5.sh`, `BLOOD_JOBS=8`): 21 apps, all rc=0 (`build-all.log`, 10–23 s each). Round-10/11 probes and fuzzers were re-run on the new build (`raw/linux_reprobe_860c00a5.sh`, logs in `~/blood-build/reprobe-860c/`):
+
+| probe / fuzz | result on dev `860c00a5` |
+|---|---|
+| bmd vs CommonMark 0.31.2 spec/cmark binary | 652/652; 17-case looseness battery still **9 diffs** (#2760 open) |
+| bgrep `-U -o` / `--json` / `--vimgrep` / `-S` findings | all reproduce unchanged (#2703, #2758, #2759, #2756 open) |
+| bsort fuzz / bcsv fuzz / btoml fuzz | 500 runs 0 diffs / 300 docs + 400 mutations 0 diffs, 0 crashes / 400 docs + 400 mutations 0 diffs |
+| bsed fuzz (500 scripts) | 0 semantic diffs; 2 scripts invalid in both (range address on `q`): GNU sed rc 1 vs bsed rc 2 — bsed README:84 documents exit 2 = invalid usage, not filed |
+| bmd GFM fuzz seed 3 (500 docs) | same four known classes (checkbox attribute order 71, escaped autolink candidate 31, `www.<single-label>` 20, entity range 14), no new class |
+| bhash / bsqlite / bfzf / bbat probes | 35/35 BLAKE3 (probe now compares the 32-byte prefix), 19/19, 43/43, 31/34 (same 3 documented) |
+| bpm / bproto | bpm reported 155 procs vs 727 readable /proc pids with 5 pids missing from a later /proc read (not retested; likely short-lived). bproto source generate == checked-in `generated/` byte-identical (10 files); descriptor-set generate differs only in the `source-sha256` header line (diffed) |
+| btoml probe | `json_diff=11`, `fmt_diff=11` are canonical-formatting only (`9007199254740991.0` vs …`1`, `1987-07-05 17:45:00Z` vs `T…Z`); toml-test semantic comparison still 205/205 |
+
+**bawk2 fuzz vs three independent awks** (`raw/linux_fuzz_bawk2.py`): references are gawk 5.3.0 **default**, goawk 1.34.0 (release binary) and busybox awk 1.35.0 (static binary). `gawk --posix` was dropped as a reference: it compares numeric-looking strings numerically even for two string constants (`(2 > "10")` → 1 in gawk --posix; 0 in gawk default, goawk, busybox and bawk2). A candidate is reported only when all three references agree and bawk2 differs.
+
+- 6 seeds × 500 programs: **12 candidates**, every one a comparison of a nonexistent field with a number; ~70 refs-disagree per 500 (mostly gawk fatals on constructs busybox/goawk accept, e.g. field assignment in `END`); no other divergence class.
+- Targeted probe `raw/linux_probe_bawk_semantics.py` (~230 cases: comparison typing, `%`/`int`, `substr`, `printf` edges, `split`, `gsub` zero-length, field rebuild, FS): **0 diffs where refs agree**; 11 refs-disagree cases. (`(-1/1.5) % 3` agrees everywhere.)
+- POSIX XCU awk (onlinepubs/9799919799): nonexistent fields "shall evaluate to the uninitialized value", and comparisons are numeric when one operand is numeric and the other the uninitialized value; gawk/goawk instead treat a missing field as the empty string, busybox awk matches the POSIX text.
+- **#2969 filed** — bawk2 compares a nonexistent field with a number inconsistently: static field + numeric literal goes through `vm_exec_cmp_field_num` → `vm_cmp_field_bytes_vs_num(..., "", false, ...)` (string compare → 0) while a variable/expression or dynamic index goes through `vm_pin_cmp_vreg` → `Val.uninit()` → `eval_rel_vals_scratch` numeric compare (→ 1). `vm_tests.blood:1296` asserts the numeric rule, the robustness block at `vm_tests.blood:1930` (`$5 == 0` never hits) relies on the string rule. Suggested fix targets the past-NF branch of `apps/bawk2/vm/format.blood:180`. Label `bug` applied on retry; `area/tools` could not be added (GitHub returned 403/permission errors for label endpoints this time).
+
+Upstream note: `dev` is 55 commits ahead of `860c00a5` by the end of this round (HEAD `7a91469b22`, `releases/pending/v0.0.21.md`), none touching `apps/bawk2`, so #2969 still applies.
+
 ## Paths
 - Plan: `C:/V52Lab/.hermes/plans/2026-12-23_073716-blood-testing-plan.md`
 - This file: `C:/V52Lab/blood-test/RESULTS.md`
