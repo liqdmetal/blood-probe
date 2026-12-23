@@ -1,0 +1,42 @@
+--- a/apps/bjq/stream/reader.blood
++++ b/apps/bjq/stream/reader.blood
+@@ -85,7 +85,14 @@
+         Fault { .. } => {
+             let literal = text.len > 0 && (text.byte(0) == 't' || text.byte(0) == 'f'
+                 || (text.len > 1 && text.byte(0) == 'n' && text.byte(1) == 'u'))
+-            let msg = if literal { "Invalid literal" } else { "Invalid numeric literal" }
++            // jq's check_literal gives this error whenever the scanned bare token opens with `'`.
++            let msg = if text.len > 0 && text.byte(0) == 39u8 {
++                "Invalid string literal; expected \", but got '"
++            } else if literal {
++                "Invalid literal"
++            } else {
++                "Invalid numeric literal"
++            }
+             fail parse_fault(if eof { msg.concat(" at EOF") } else { msg.clone() })
+         },
+     }
+--- a/apps/bjq/cli_tests.blood
++++ b/apps/bjq/cli_tests.blood
+@@ -907,3 +907,21 @@
+         }
+     }
+ }
++
++// fromjson: jq's check_literal reports a bare token opening with a single quote as a string-literal error.
++test "fromjson reports jq 1.8.2 single-quote literal message" {
++    provide { std.sys.MemFs } {
++        let (rc0, out0, err0) = cli_text("\"{'a': 123}\"", ["-c", "try fromjson catch ."])?
++        assert out0 == "\"Invalid string literal; expected \\\", but got ' at line 1, column 5 (while parsing '{'a': 123}')\"
++" && err0 == ""
++        let (rc1, out1, err1) = cli_text("\"['x']\"", ["-c", "try fromjson catch ."])?
++        assert out1 == "\"Invalid string literal; expected \\\", but got ' at line 1, column 5 (while parsing '['x']')\"
++" && err1 == ""
++        let (rc2, out2, err2) = cli_text("\"'x'\"", ["-c", "try fromjson catch ."])?
++        assert out2 == "\"Invalid string literal; expected \\\", but got ' at EOF at line 1, column 3 (while parsing ''x'')\"
++" && err2 == ""
++        let (rc3, out3, err3) = cli_text("\"{\\\"a\\\": 'b'}\"", ["-c", "try fromjson catch ."])?
++        assert out3 == "\"Invalid string literal; expected \\\", but got ' at line 1, column 10 (while parsing '{\\\"a\\\": 'b'}')\"
++" && err3 == ""
++    }
++}

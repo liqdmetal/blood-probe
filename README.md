@@ -25,5 +25,7 @@ Differential-testing probes, issue reports, and suggested patches for the Blood 
 - #2538 bjq datetime arrays shorter than 8 fields rejected — patch verified on dev
 - #2539 bjq `strftime("")` fails "unknown system failure" — one-line patch verified on dev
 - #427 comment — `@urid`, `_strindices`, `bsearch` type error, 30-byte type-error previews (comment issuecomment-8000123530)
+- #427 comment — `todate` via `strftime`, format strings as object keys, `-c`/`--tab`/`--indent` order (comment issuecomment-8000513214)
+- #427 comment — `fromjson` single-quoted literal message (comment issuecomment-8000700394); jq.test corpus now 539/550, the 11 remaining blocks are deliberate depth-guard differences
 
 All issues and comments are posted on `anomalyco/blood` (which does not accept outside pull requests; suggested patches live in issue comments).

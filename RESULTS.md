@@ -195,6 +195,18 @@ Dev 0.1.2 vs jq 1.8.2 results:
 - Verification (3090, dev `5fe4578751c9` + blood 0.0.19, tree = date + walk + gaps patches): `blood check apps/bjq` ok; `blood lint` on the 7 touched files: 0 findings (+1 pre-existing `manual_for_else` advice at `builtins.blood:504`); `blood test apps/bjq` → picked=242 executed=230 passed=242 failed=0 (35 s) incl. new test "formatter @urid, _strindices, bsearch type error and 30-byte previews match jq"; jq.test diff 22 → 12 (remaining: 11 depth-guard blocks + fromjson message).
 - Final combined dev build on the 3090: `~/blood-build/bjq-gaps2` (date + walk + gaps patches).
 
+### Seventh round (2026-12-23, same day) — finished #427's reproduction table (todate, format-string object keys, flag order) and the last non-depth jq.test block (fromjson single-quote message): jq.test 12 → 11
+
+- #427 comment https://github.com/anomalyco/blood/issues/427#issuecomment-8000513214, patch `issues/11-bjq-427-todate-formatkeys-flags.patch` (`raw/apply_jq427_fix.py`, `raw/apply_jq427_tests.py`):
+  - `todate`/`todateiso8601` now call `time_apply(Builtin.Strftime, input, "%Y-%m-%dT%H:%M:%SZ")` (jq defines todate as that strftime; `builtin.jq:75`). Accepts seconds or broken-down array; years outside 0000–9999 print glibc-style (`253402300800` → `"10000-01-01T00:00:00Z"`, `-62135596800` → `"1-01-01T00:00:00Z"`, `1e12` → `"33658-…"`); non-datetime inputs give `strftime/1 requires parsed datetime inputs`; `1e18` gives jq's conversion error. `stdlib_tests` expectations updated to jq 1.8.2.
+  - Format strings as object keys in `parse_object` (`@` branch): `{@base64 "k":3}` → `{"k":3}`, `{@uri "a b":3}`, `{@base64 "a\(1)b":3}` → `{"aMQ==b":3}`, `{@nope "x":1}` → `{"x":1}` (literal-only key never formats), shorthand `{@base64 "k"}` works.
+  - `-c` / `--tab` / `--indent` are applied in command-line order in `main.blood`'s hits loop (`compact` no longer read from the decoded bool): `-c --tab` → tab-indented, `--tab -c` → compact, `-c --indent 4` → 4 spaces, `--indent 4 -c` → compact, `-c --indent 0` → zero-indent multi-line. `cli_tests` updated + extended.
+  - Verified patch applies with `patch -p1` to a round-6 copy of the tree, identical afterward, rebuild ok; `blood check` ok, lint 0 on touched files, `blood test apps/bjq` picked=243 passed=243 failed=0 (35 s).
+- #427 comment https://github.com/anomalyco/blood/issues/427#issuecomment-8000700394, patch `issues/12-bjq-fromjson-quote-fix.patch` (`raw/apply_fromjson_fix.py`):
+  - `stream/reader.blood` `json_atom`: when a scanned bare token's first byte is `'` (0x27), report jq's `Invalid string literal; expected ", but got '` (jq's `check_literal` special-cases `'`); the ` at EOF` suffix and ` at line L, column C (while parsing '…')` wrapper stay. Verified byte-identical catch output on `{'a': 123}`, `['x']`, `'x'` (EOF), `{"a": 'b'}`; new `cli_tests.blood` test asserts all four. jq.test: **539/550 same, 11 diff** (only the deliberate depth-guard blocks remain).
+- Final combined dev build on the 3090: `~/blood-build/bjq-fj3` (date + walk + gaps + #427 + fromjson patches); earlier builds kept (`bjq-dev`, `bjq-fix`, `bjq-all`, `bjq-gaps2`, `bjq-427b`).
+- Deliverables repo now PUBLIC: https://github.com/liqdmetal/blood-probe (commit `5e4d5b7` first, this round's commit on `main`).
+
 ## Paths
 - Plan: `C:/V52Lab/.hermes/plans/2026-12-23_073716-blood-testing-plan.md`
 - This file: `C:/V52Lab/blood-test/RESULTS.md`
