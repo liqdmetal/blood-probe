@@ -207,6 +207,13 @@ Dev 0.1.2 vs jq 1.8.2 results:
 - Final combined dev build on the 3090: `~/blood-build/bjq-fj3` (date + walk + gaps + #427 + fromjson patches); earlier builds kept (`bjq-dev`, `bjq-fix`, `bjq-all`, `bjq-gaps2`, `bjq-427b`).
 - Deliverables repo now PUBLIC: https://github.com/liqdmetal/blood-probe (commit `5e4d5b7` first, this round's commit on `main`).
 
+### Eighth round (2026-12-23, same day) — rebased the whole patch set onto newer `dev` (12cb7cf5d3, 8 commits past 5fe4578751c9)
+
+- Upstream `dev` moved to `12cb7cf5d3` (2026-12-23T16:41Z; #2569, #2544, #2301, #2501, #2496, #1504 release CI, #2458). Fetched the new codeload tarball on the 3090 and re-applied every patch script in order (date → walk → walk-stream → walk-tests → jq gaps → gap tests → #427 → #427 tests → fromjson): all applied without context failures; only the date script needed a `.orig`-handling fix (it now creates `.orig` from the fresh file instead of requiring an existing backup).
+- Rebuilt `~/blood-build/bjq-new` on the new dev tree: `blood check apps/bjq` ok; `blood lint` 0 findings on all touched files (only the pre-existing `manual_for_else` advice at `builtins.blood:504`); `blood test apps/bjq` → picked=244 executed=232 passed=244 failed=0 (35 s); jq.test diff = **539/550 same, 11 diff** (depth guards only); date probes, empty-strftime probe and all three walk probes: 0 DIFF lines against jq 1.8.2.
+- A stale copy of the earlier `apply_fromjson_fix.py` briefly put the FROMJSON_QUOTE test in `language_tests.blood` (it cannot catch the parse fault in-process); the committed script adds the CLI test in `cli_tests.blood` instead, generated from jq's own outputs.
+- Old 3090 tree kept as `~/blood-build/src-old`; binaries `bjq-dev`, `bjq-all`, `bjq-gaps2`, `bjq-427b`, `bjq-fj3` (round 4–7), `bjq-new` (current dev + all patches).
+
 ## Paths
 - Plan: `C:/V52Lab/.hermes/plans/2026-12-23_073716-blood-testing-plan.md`
 - This file: `C:/V52Lab/blood-test/RESULTS.md`

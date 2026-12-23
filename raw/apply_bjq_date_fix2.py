@@ -4,8 +4,10 @@ base = os.path.expanduser("~/blood-build/src/apps/bjq")
 mt = os.path.join(base, "jq_stdlib/math_time.blood")
 bt = os.path.join(base, "builtins_tests.blood")
 
-shutil.copy(mt + ".orig", mt)
-shutil.copy(bt + ".orig", bt)
+for f in (mt, bt):
+    if not os.path.exists(f + ".orig"):
+        shutil.copy(f, f + ".orig")
+    shutil.copy(f + ".orig", f)
 
 # ---- math_time.blood ----
 s = open(mt, encoding="utf-8").read()
