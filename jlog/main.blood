@@ -1,0 +1,141 @@
+namespace jlog
+
+/// Command-line options: `jlog [--count] FIELD VALUE`.
+@derive(cli.Command)
+struct Options {
+    @cli.Command(short: "c", help: "Print only the number of matching records")
+    count: bool = false,
+    @cli.Command(positional: true, help: "Field name, then the value to match")
+    rest: Vec<str>,
+}
+
+/// True when `line` is a JSON object whose `field` equals `value`.
+/// Strings compare as decoded text; numbers, booleans and null compare as raw JSON text.
+pub fn matches(line: [u8], field: str, value: str) -> bool {
+    let raw = std.bytes.of_str(value)
+    try {
+        let c = std.json.Cursor.new(line)
+        let found = c.get_field(field)?
+        if found is .Some(f) {
+            if f.kind()? is .Str {
+                f.as_str()? == value
+            } else {
+                std.bytes.eq(f.raw()?, raw)
+            }
+        } else {
+            false
+        }
+    } catch {
+        std.json.Bad { .. } => false,
+    }
+}
+
+/// Write matching records from `src` to `out`, or only their count when `count_only`.
+pub fn scan(src: [u8], field: str, value: str, count_only: bool, mut out: std.bytes.Bytes) {
+    let n = src.len()
+    let count: u64 = 0
+    loop (at: u64 = 0) {
+        if at >= n {
+            break
+        } else {
+            let nl = std.bytes.find_byte(src, at, n, '\n')
+            if nl > at && matches(src[at..nl], field, value) {
+                count += 1
+                if !count_only {
+                    out.push_bytes(src[at..nl])
+                    out.push_byte('\n')
+                }
+            }
+            continue(nl + 1)
+        }
+    }
+    if count_only {
+        out.push_u64(count)
+        out.push_byte('\n')
+    }
+}
+
+fn run(o: Options) needs { std.sys.Stdio } fails { std.sys.IoError, cli.Usage } {
+    if o.rest.len() != 2 {
+        fail cli.refuse("jlog [--count] FIELD VALUE  (reads NDJSON on stdin)")
+    } else {
+        let count_only = o.count
+        let field = o.rest[0].clone()
+        let value = o.rest[1].clone()
+        let input = std.bytes.Bytes.new()
+        while std.sys.Stdio.read_in(mut input)? > 0 {}
+        let out = std.bytes.Bytes.new()
+        scan(input.view_of(), field, value, count_only, mut out)
+        std.sys.Stdio.write_out(out.view_of())?
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try {
+        let o = cli.parse<Options>(std.os.args())?
+        run(o)?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        u => cli.report(u),
+    }
+}
+
+test "string field matches by decoded text" {
+    let line = std.bytes.of_str(r#"{"id":1,"name":"alpha"}"#)
+    assert matches(line, "name", "alpha")
+    assert !matches(line, "name", "beta")
+    assert !matches(line, "missing", "alpha")
+}
+
+test "number and bool fields compare as raw JSON" {
+    let line = std.bytes.of_str(r#"{"score":99,"active":true}"#)
+    assert matches(line, "score", "99")
+    assert !matches(line, "score", "9")
+    assert matches(line, "active", "true")
+}
+
+test "scan writes matching lines" {
+    let input = "{\"name\":\"a\"}\n{\"name\":\"b\"}\n{\"name\":\"a\"}\n"
+    let out = std.bytes.Bytes.new()
+    scan(std.bytes.of_str(input), "name", "a", false, mut out)
+    assert out.to_str()? == "{\"name\":\"a\"}\n{\"name\":\"a\"}\n"
+}
+
+test "scan count mode prints only the count" {
+    let input = "{\"name\":\"a\"}\n{\"name\":\"b\"}\n{\"name\":\"a\"}\n"
+    let out = std.bytes.Bytes.new()
+    scan(std.bytes.of_str(input), "name", "a", true, mut out)
+    assert out.to_str()? == "2\n"
+}
+
+test "invalid json lines are skipped, not fatal" {
+    let input = "not json\n{\"name\":\"a\"}\n\n"
+    let out = std.bytes.Bytes.new()
+    scan(std.bytes.of_str(input), "name", "a", false, mut out)
+    assert out.to_str()? == "{\"name\":\"a\"}\n"
+}
+
+test "cli parses count and positional args" {
+    let o = cli.parse<Options>(["-c", "name", "alpha"])?
+    assert o.count
+    assert o.rest.len() == 2
+    assert o.rest[0] == "name"
+}
+
+test "seeded records filter exactly" (seed: u64) {
+    let input = ""
+    let want: u64 = 0
+    for i in 0..64 {
+        let n = (seed + i) % 3
+        if n == 0 {
+            input.push("{\"k\":\"hit\"}\n")
+            want += 1
+        } else {
+            input.push("{\"k\":\"miss\"}\n")
+        }
+    }
+    let out = std.bytes.Bytes.new()
+    scan(std.bytes.of_str(input), "k", "hit", true, mut out)
+    assert out.to_str()? == "${want}\n"
+}

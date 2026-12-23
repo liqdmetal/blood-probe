@@ -1,0 +1,226 @@
+{
+ "log_regex_n": {
+  "blood_ms": 26.7,
+  "base_ms": 38.8,
+  "speedup": 1.46,
+  "identical": true,
+  "bytes": [
+   6580480,
+   6580480
+  ],
+  "blood_rc": 0,
+  "base_rc": 0,
+  "blood_err": "",
+  "base_err": "",
+  "blood_runs": [
+   0.0241,
+   0.0261,
+   0.0267,
+   0.0277,
+   0.0287
+  ],
+  "base_runs": [
+   0.0384,
+   0.0387,
+   0.0388,
+   0.0394,
+   0.0396
+  ]
+ },
+ "log_count": {
+  "blood_ms": 10.3,
+  "base_ms": 26.7,
+  "speedup": 2.6,
+  "identical": true,
+  "bytes": [
+   6,
+   6
+  ],
+  "blood_rc": 0,
+  "base_rc": 0,
+  "blood_err": "",
+  "base_err": "",
+  "blood_runs": [
+   0.0098,
+   0.0102,
+   0.0103,
+   0.056,
+   0.249
+  ],
+  "base_runs": [
+   0.0261,
+   0.0264,
+   0.0267,
+   0.0275,
+   0.0275
+  ]
+ },
+ "log_i": {
+  "blood_ms": 10.1,
+  "base_ms": 31.1,
+  "speedup": 3.07,
+  "identical": true,
+  "bytes": [
+   6,
+   6
+  ],
+  "blood_rc": 0,
+  "base_rc": 0,
+  "blood_err": "",
+  "base_err": "",
+  "blood_runs": [
+   0.0099,
+   0.01,
+   0.0101,
+   0.0101,
+   0.0105
+  ],
+  "base_runs": [
+   0.0304,
+   0.0307,
+   0.0311,
+   0.0313,
+   0.0319
+  ]
+ },
+ "src_count_fn": {
+  "blood_ms": 71.7,
+  "base_ms": 112.0,
+  "speedup": 1.56,
+  "identical": false,
+  "bytes": [
+   72497,
+   72497
+  ],
+  "blood_rc": 0,
+  "base_rc": 0,
+  "blood_err": "",
+  "base_err": "",
+  "blood_runs": [
+   0.0713,
+   0.0714,
+   0.0717,
+   0.0875,
+   0.0962
+  ],
+  "base_runs": [
+   0.1107,
+   0.1116,
+   0.112,
+   0.1132,
+   0.1145
+  ]
+ },
+ "src_files_kw": {
+  "blood_ms": 82.4,
+  "base_ms": 107.5,
+  "speedup": 1.31,
+  "identical": false,
+  "bytes": [
+   53704,
+   53704
+  ],
+  "blood_rc": 0,
+  "base_rc": 0,
+  "blood_err": "",
+  "base_err": "",
+  "blood_runs": [
+   0.0816,
+   0.0819,
+   0.0824,
+   0.0858,
+   0.0883
+  ],
+  "base_runs": [
+   0.1001,
+   0.101,
+   0.1075,
+   0.117,
+   0.1201
+  ]
+ },
+ "nd_filter": {
+  "blood_ms": 16.3,
+  "base_ms": 449.1,
+  "speedup": 27.54,
+  "identical": false,
+  "bytes": [
+   39760,
+   46222
+  ],
+  "blood_rc": 0,
+  "base_rc": 0,
+  "blood_err": "",
+  "base_err": "",
+  "blood_runs": [
+   0.0159,
+   0.016,
+   0.0163,
+   0.0164,
+   0.0166
+  ],
+  "base_runs": [
+   0.4382,
+   0.449,
+   0.4491,
+   0.4492,
+   0.4514
+  ]
+ },
+ "nd_names": {
+  "blood_ms": 14.9,
+  "base_ms": 465.9,
+  "speedup": 31.29,
+  "identical": false,
+  "bytes": [
+   1129711,
+   1220525
+  ],
+  "blood_rc": 0,
+  "base_rc": 0,
+  "blood_err": "",
+  "base_err": "",
+  "blood_runs": [
+   0.0147,
+   0.0148,
+   0.0149,
+   0.0152,
+   0.0158
+  ],
+  "base_runs": [
+   0.4606,
+   0.4659,
+   0.4659,
+   0.4676,
+   0.5275
+  ]
+ },
+ "awk_err": {
+  "blood_ms": 16.0,
+  "base_ms": 102.4,
+  "speedup": 6.41,
+  "identical": true,
+  "bytes": [
+   1,
+   1
+  ],
+  "blood_rc": 0,
+  "base_rc": 0,
+  "blood_err": "",
+  "base_err": "",
+  "blood_runs": [
+   0.0158,
+   0.0158,
+   0.016,
+   0.0162,
+   0.0165
+  ],
+  "base_runs": [
+   0.1006,
+   0.1018,
+   0.1024,
+   0.1027,
+   0.1032
+  ]
+ }
+}

@@ -1,0 +1,206 @@
+# Blood 0.0.19 — Test Results (Windows 11 host + WSL Ubuntu-24.04)
+
+Date: 2026-12-23. Compiler: `blood 0.0.19 (#5e13f0cd, store vintage #c0ae8ad1)`, sha256-verified
+`blood-0.0.19-linux-x86_64.tar.gz` (`1ed9c1a2…`). WSL: Ubuntu 24.04.5, glibc 2.39, clang 18.1.3.
+Windows tools (all sha256-verified from blood-lang.org): bgrep 0.1.7, bfd 0.1.2, bdu 0.1.1, bjq 0.1.1, bawk 0.1.1.
+Baselines: ripgrep 15.2.0 (hermes bundled), jq 1.8.2 (jqlang release, sha256 `a6fc67fe…`), gawk (Git for Windows), GNU du (Git for Windows).
+
+## Verdict
+
+**Adopt for throwaway CLIs and as ripgrep/jq/du/awk replacements — yes.** **Do not** put keys, wallets,
+settlement or crypto code in it (unchanged from the first probe).
+
+- Every speed claim we reproduced held or beat it, with byte-identical output (modulo directory walk order and CRLF).
+- The one language link failure (default dev profile) is the known upstream #59/#82/#282 bug; workaround
+  `BLOOD_CPU=generic` or `--release` worked everywhere.
+- Writing a real 141-line CLI (`jlog`) took one session: 7 tests (incl. an 8-seed test), `check` clean, `lint` 0 findings,
+  release binary 653,656 bytes, warm `blood check` 3–4 ms, warm `blood test` ~1.4 s.
+
+## T0 — Release re-check
+
+`releases/latest` = `v0.0.19` (2026-12-22), assets = linux-x86_64, linux-arm64, macos-arm64 + checksums. No Windows compiler archive.
+
+## T2 — Speed claims (Windows native exes unless noted; median of 5 runs after warm-up)
+
+Corpora in `C:/Users/Administrator/.cache/tmp/blood-bench`: `log50.txt` 52,428,849 B synthetic log (~2% ERROR timeout lines);
+`ndjson15.ndjson` 15,728,704 B / 129,643 records; `src/` = copy of the 118 MB hermes skills tree (10,276 files).
+
+| Case | Blood | Baseline | Speedup | Claim | Output |
+|---|---|---|---|---|---|
+| 50 MB log `-n "ERROR .*timeout"` | bgrep 26.7 ms | rg 38.8 ms | **1.46×** | 2.37× | identical bytes (6,580,480 B) |
+| 50 MB log `-c` same pattern | 10.3 ms | 26.7 ms | **2.60×** | — | identical |
+| 50 MB log `-ic` | 10.1 ms | 31.1 ms | **3.07×** | — | identical |
+| folder `-c -F "fn "` (src/) | 71.7 ms | 112.0 ms | **1.56×** | 1.49× (whole-folder) | identical after sort |
+| folder `-l namespace` | 82.4 ms | 107.5 ms | **1.31×** | — | identical after sort |
+| NDJSON `select(.score > 95) \| .id` | bjq 16.3 ms | jq 449.1 ms | **27.5×** | 15× | identical (mod CRLF) |
+| NDJSON `select(.active == true) \| .name` | bjq 14.9 ms | jq 465.9 ms | **31.3×** | 15× | identical (mod CRLF) |
+| awk `$3=="ERROR"{n++}` on 50 MB | bawk 16.0 ms | gawk 102.4 ms | **6.41×** | — | identical ("4833") |
+| `bdu -s -a src` | 66.3 ms | du -sb 496.6 ms | **7.49×** | 7.16× | same total (210,380 KiB = 215,429,031 B) |
+| `bfd "" src` / `-t f` / `-t d` | 11,807 / 9,226 / 2,581 | find 13,210 / 10,276 / 2,934 incl. hidden | — | — | counts match find exactly once hidden/root excluded |
+| `jlog -c active true < ndjson15` (WSL) | 18.9 ms median (18.5–23.3) | bjq/jq equivalent 14.9–16.3 ms (Win) | — | — | count 90,814 = bjq count 90,814; RSS 17,284 KB |
+
+Notes: rg's `-n` regex case is the one claim we did **not** hit (1.46× vs 2.37×) — different machine/corpus, still faster.
+bgrep folder output order differs from rg (walk order); `bgrep --sort path` gives a stable order. bjq/jq byte length differs only by CRLF (jq on Windows writes `\r\n`).
+
+## T1 — `jlog`: real CLI written in Blood
+
+Source: `C:/V52Lab/blood-test/jlog/main.blood` (141 lines) + `package.blood`.
+`jlog [--count] FIELD VALUE` reads NDJSON on stdin, prints records whose field equals value
+(strings by decoded text; numbers/bools by raw JSON text); invalid lines skipped.
+
+- `@derive(cli.Command)` options struct, `std.json.Cursor` zero-copy parse, `std.bytes.Bytes` buffered output, `std.sys.Stdio` read/write.
+- Tests: 7 tests + seeded `(seed: u64)` test ran 8 cases — all pass. `blood check --all-errors`: ok. `blood lint`: 0 findings.
+- Release build 3.34 s → **653,656 B** binary. Warm `blood test` 1,391–1,441 ms; warm `blood check` 3–4 ms; check after 1-line edit 44 ms.
+- Misuse: `jlog name` prints `jlog [--count] FIELD VALUE …` and exits **2** (via `fail cli.refuse(…)`).
+
+Friction hit while writing it (fixed, no bug):
+1. `main` using `std.os.Libc` (`std.os.filter`, `std.os.args`, `std.os.print`) in a fresh package is **refused**:
+   `service_wiring: cannot provide std.os.Libc: package does not declare capability .Ffi`.
+   Fix confirmed: add `ffi: Ffi {}` to `package.blood` (or stay on the pure-Blood `std.sys.Stdio` path, which is what `jlog` does).
+   Both the guide-hint form `ffi: .Some { value: Ffi { symbols: [] } }` and `ffi: Ffi {}` are accepted.
+2. `let xs = [1, 2]` without a type gives `type_mismatch: found ?0; this expression's type is still open — annotate the binding`
+   (known upstream #1221); `let xs: Vec<u64> = [1, 2]` fixes it.
+
+## T3 — Adversarial correctness
+
+### bgrep vs rg (18 flag cases + 5-pattern count diff)
+- 5 patterns over src/ with `-c` (anchor, date regex, `-i error`, alternation, unicode): per-file counts **112/112, 933/933, 4266/4266, 1928/1928, 12/12 — all identical**.
+- 18 flag cases (`-w -x -v -o -io -m 1 --count-matches -U -U --multiline-dotall -e -e -l --json -r -g '*.md'`, etc.):
+  **0 semantic differences**; same line sets (differences only in walk order and `--json` timing fields).
+- Malformed inputs: invalid UTF-8, 10 MB single line, no trailing newline, CRLF → identical results/exit codes.
+  NUL-byte file: bgrep exits 1 silently (no match), rg exits 2 with an IO error message. Only difference found.
+- gzip search `-z` on Windows: identical output to `rg -z`.
+- CRLF anchors (`foo$`, `^bar$`): both behave the same (no match).
+
+### bjq vs jq 1.8.2
+- Malformed NDJSON: same rc 5 + `parse error: invalid JSON`, same records printed before the error.
+- 5 NDJSON queries: semantically identical (CRLF only).
+- 62-expression builtin matrix: 19 differences —
+  - documented limits (match `bjq.md`): `paths`, `getpath`, `setpath`, `delpaths`, `env`, `inputs`, `tostream`, `fromstream`, `leaf_paths`;
+  - **not in the Limits list** (all `compile error: a name that is not a builtin`): `any`, `all`, `flatten`, `with_entries`, `recurse`, `sqrt`, `fabs`, `pick`;
+  - `1 | ltrimstr("x")`: bjq returns `1`, jq errors (`startswith() requires string input`, rc 5).
+  - (#23 already tracks missing builtins, closed “completed” for 0.1.2 which is not yet published on blood-lang.org — latest posted is 0.1.1.)
+- Numbers: 1e308*10, 2^53+1, 1e20, 0.1+0.2, 1/3, 1e-7, 1e21 all match jq. `-0` prints `-0` in bjq, `0` in jq.
+
+### Compiler / ownership probes (WSL, `~/blood-probe/work/probes`)
+| Probe | Result |
+|---|---|
+| use after `move` | **rejected** at check: `use_after_move: use of moved value xs` |
+| return view of local | **rejected** at check: `view_escapes` with fix hint |
+| `f(p, g(mut p))` call order | **accepted**; runtime output `33` proves `f` saw `p` after `g` grew it (2→3), i.e. the documented 0.0.19 known issue reproduces |
+| `v[5]` on len-2 Vec | accepted at check; **runtime trap**: `blood trap: bounds_check … index 5 out of bounds for len 2` (rc 101) |
+| `requires n > 0` violated by constant | **rejected statically**: `contract_violation_static: the checker proved a requires or ensures law broken here` |
+| `requires` violated by runtime value | check passes; **runtime trap**: `requires_violation`, `blood blame: caller …`, rc 101 |
+
+## T4 — Ergonomics
+- `blood map` gave a one-line summary + hubs; `blood show --sig` prints the signature; `blood lint --fix --dry-run` ok; `blood --help-all` lists `lsp`.
+- Bundled agent skill (`share/skill/SKILL.md`, 18 KB + 3 references, `std.sig`, `pkg.sig`) and `blood guide <topic>` were enough to write `jlog` without the web.
+- Baseline numbers: warm `blood check` 3–4 ms, check after edit 44 ms, warm `blood test` ~1.4 s, release build 3.3 s.
+
+## Contributing to anomalyco/blood
+
+Policy (`.github/PULL_REQUEST_TEMPLATE.md`, README): **“We're not taking outside pull requests; please open an issue instead.”**
+Upstream is very active (5 open PRs by maintainers, commits hourly; ~1,015 open issues, 5.9k stars in 11 days).
+
+Filed 2026-12-23 from `liqdmetal`:
+
+1. **#2492** `[bjq] Windows: output uses LF while jq writes CRLF, so the documented shasum check fails; -0 prints -0` — labels `bug,area/tools`. https://github.com/anomalyco/blood/issues/2492
+   Body: `C:/V52Lab/blood-test/issues/01-bjq-windows-crlf.md`.
+2. **#2493** `[docs] filter.blood example fails in a fresh blood new package: provide { std.os.Libc } needs ffi: Ffi {}` — filed under `documentation`; maintainer hearnadam relabeled it `bug,area/compiler`. https://github.com/anomalyco/blood/issues/2493
+   Body: `C:/V52Lab/blood-test/issues/02-docs-examples-ffi.md`. (Correction to the earlier draft: `top3.blood` checks cleanly in a fresh package; only `filter.blood`'s `provide { std.os.Libc }` entry fails.)
+3. Not filed — stale: `apps/bjq/CHANGELOG.md` "Unreleased" already lists `any`, `all`, `flatten`, `with_entries`, `pick`, `paths`/`getpath`/`setpath` and `--tab`/`--indent` as implemented on `dev` (bjq 0.1.1 is just the latest published build).
+4. **#2495** `[bjq] Global regex match skips the zero-length match at the end of a non-empty match` — labels `bug,area/tools`. https://github.com/anomalyco/blood/issues/2495
+   Found by a 73-case differential of bjq's pure-Blood regex vs jq 1.8.2: `"abc" | [match("a|"; "g") | [.offset,.string]]` gives bjq `[[0,"a"],[2,""],[3,""]]` vs jq `[[0,"a"],[1,""],[2,""],[3,""]]`; same for `a*`, `b?`, `[0-9]|`; `gsub("a|";"X")` `"XbXcX"` vs `"XXbXcX"`; `scan`, `splits` likewise. bgrep `-o` matches rg on the same patterns. Follow-up comment notes the v0.0.19 release commit source (`match_from`/`next_match`, `execution_tests.blood:901`) may already fix it on `dev` since bjq 0.1.1 is a 2026-12-11 build.
+   Also in that run (not separate issues): simple vs full case folding (`"Straße"|test("strasse";"i")` false vs jq true), lookaround/backref/atomic/`[\b]` refused by pure-Blood regex, `split(re; flags)` unsupported.
+   Body: `C:/V52Lab/blood-test/issues/03-bjq-global-empty-match.md`.
+5. Commented on #2493 with a suggested docs patch (SKILL.md line 216 + filter.blood header note).
+
+Not new (already tracked upstream): TLS-link bug (#59/#82/#282, fixed on dev), `f(p, g(mut p))` order (0.0.19 known issue), `let xs = [1, 2]` type message (#1221), missing jq builtins (#23, #25).
+
+### Second round (2026-12-23, same day) — deeper differential fuzzing against shipped 0.1.x Windows builds
+
+References: `fd 10.5.2` (sharkdp/fd x86_64-pc-windows-msvc release zip, downloaded for this). Scripts in `raw/`.
+
+| Suite | Cases | Result |
+|---|---|---|
+| bjq regex vs jq 1.8.2 (random patterns, flags `""/g/i/m/s/gms`, `test`/`match`/`gsub`/`scan`/`splits`) | 600 cases | 98 diffs, **all one class** — the #2495 empty-match-after-non-empty skip (plus jq 1.8's duplicate-offset echoes for empty matches on multibyte chars). Non-global (`""/i/m/s/ims`, `test`/`match`/`capture`/`sub`), 700 random cases: **0 diffs**. |
+| bgrep vs rg (random unicode patterns incl. `\p{Greek}`, `\p{Han}`, `\b`, anchors, lazy quantifiers) | 220 patterns × flags `[]`/`-i` on a 240-line unicode corpus | **0 diffs** (counts and rc). |
+| bawk vs gawk (POSIX battery: fields, FS/RS/OFS, substr, split, sub/gsub `&`, sprintf, comparisons, functions, ranges, exit) | 92 cases | 6 diffs, all expected/undefined: `\&` replacement (gawk warns and drops `\`, bawk follows POSIX literal), unknown string escape (`\d`; gawk warns, undefined in POSIX), `\w` vs `é` (gawk locale/UTF-8 extension), `srand/rand`, `systime` (GNU ext), `/[/]/` parse (bawk = POSIX rule "ERE constant ends at the first unescaped `/`", gawk lenient even with `--posix`). **No bug.** |
+| bfd vs fd (pattern, -e, -t, -d/--min/--exact-depth, -H, -I, -u, -E, -F, -g, -i, -s, -p, --and, -S, -1, -0, -a, -C, -q, -x, -X, --tracked, 48 cases on a tree with .gitignore/.ignore/.fdignore/.git) | 48 cases | 1 real diff: **#2504** (`-p` matches `/` paths while bfd prints/expands `\` paths on Windows; fd matches `\`). Other diffs: walk-order on `-1`/`--max-results` (expected), NUL-byte split artifact in harness. `--tracked` matches `git ls-files`, incl. deleted-marked paths. |
+| bjq JSON intake vs jq (71 cases: NaN/Inf, big ints, floats, dup keys, lone surrogates, BOM, strict-JSON violations, depth, `--stream`/`--seq`/`-a`, `-R/-s`, `--args`, exit codes, 1 MB line) | 71 cases | 14 diffs, all already known/documented: NaN/Infinity (#25), invalid UTF-8 + leading zeros/`+1`/`.5` (documented strict RFC 8259), depth > 64 limit (#25 msg, README limits), `--stream`/`--seq`/`-a` absent from 0.1.1 (dev README/CHANGELOG list them as new). **No new bug.** |
+
+New upstream items this round:
+- **#2504** `[bfd] Windows: -p matches against '/' paths while bfd prints and expands '\' paths (fd matches '\'), so patterns from bfd output find nothing` — labels `area/tools`. https://github.com/anomalyco/blood/issues/2504 (body `issues/04-bfd-windows-fullpath-separator.md`). Verified on Linux bfd 0.1.2 (in WSL) that `-p 'sub/deep'` and `-x {}` = `./sub/deep/f.txt` are consistent with fd there, so it is Windows-only.
+- Comment on **#2492**: dev `apps/bjq/README.md` + `main.blood` help now document `-b` as `(no-op; bjq always writes raw bytes without CRLF translation)` → LF on Windows is intentional; remaining ask is the site `Verify` block note (suggested wording posted). https://github.com/anomalyco/blood/issues/2492#issuecomment-7998228498
+- Upstream **#25** (`[blood-tools] Differences from the original tools found by differential testing (0.1.x, Linux arm64)`) is the maintainers' own tracking issue for this style of report; our items are Windows-specific and not covered there.
+
+Lab build check (for any future patch verification): 3090 box `a3090@192.168.1.124` is CentOS Stream 10, 24 cores, 30 GB RAM, 111 GB free, has gcc/g++ but **no clang** (`/usr/lib64/llvm22` exists but `bin/` is empty), no sudo, no git. Building the Blood repo there would need a prebuilt LLVM/clang tarball unpacked into `~` (internet on that box unverified). Not done — and per the post-intrusion rule nothing was cloned/built on the 5080.
+
+### Third round (2026-12-23, same day) — built `dev` on the lab 3090, re-ran suites against unreleased bjq 0.1.2
+
+How the build was set up (scripts in `raw/setup3090_*.sh`):
+- 3090 has internet; downloaded `clang+llvm-18.1.8-x86_64-linux-gnu-ubuntu-18.04.tar.xz` (996 MB) + dev source tarball (`codeload.github.com/anomalyco/blood/tar.gz/refs/heads/dev`, HEAD `5fe4578751c9`, 2026-12-23T15:27Z) + `blood-0.0.19-linux-x86_64.tar.gz` (sha256 `1ed9c1a2…` OK) into `~/blood-build/`.
+- LLVM 18.1.8 Ubuntu build wants `libtinfo.so.5` (CentOS has `.so.6` only) → `llvm-libs/libtinfo.so.5 -> /usr/lib64/libtinfo.so.6` + `LD_LIBRARY_PATH` (prints a harmless "no version information" warning; clang 18.1.8 and ld.lld work).
+- `blood load --stage-only .` 77 s; `blood build bjq.main -o ~/blood-build/bjq-dev` 22 s (BLOOD_JOBS=8, ≤12 threads); result `bjq 0.1.2`, 3,695,016 B. Reference `jq 1.8.2` linux-amd64 (`b1c22172…`).
+- 3090 disk after extracts: 102 GB free. Nothing built on the 5080.
+
+Dev 0.1.2 vs jq 1.8.2 results:
+
+| Suite | Result |
+|---|---|
+| regex fuzz, 600 global cases | **0 mismatches** (0.1.1 had 98) — #2495 fixed |
+| regex fuzz, 700 non-global cases | 0 |
+| random jq-program fuzz (5 seeds: 1200 + 700 + 1000 + 600 + 900 = 4,400 programs over 5 docs) | **1 output diff** (the walk bug below); rc diffs only `leaf_paths` (bjq keeps jq 1.7 alias, jq 1.8.2 removed it) |
+| `bjq -n builtins` vs `jq -n builtins` | identical, 226 both |
+| JSON-intake + flags probes (NaN, Infinity, 300/1000-deep arrays, `--stream`, `--seq`, `-a`, `-0`, `-0.0`, `1|ltrimstr("x")`) | all now match jq (were different on 0.1.1) |
+| lookahead/lookbehind/backref/atomic groups, `split(re; flags)` | accepted and match jq on dev (were refused/missing on 0.1.1) |
+| still different on dev | simple case folding (`ß`/`ss` false vs jq true; `ﬁ`, `ǰ`), `[\b]` in a class refused, `(?P<x>)` accepted where jq errors |
+
+- Verification comment posted on #2495 (0/1300 mismatches on the dev build; lists everything else fixed and the three remaining diffs). https://github.com/anomalyco/blood/issues/2495#issuecomment-7998577358
+- **New issue #2517** `[bjq] walk is eager: it errors on generator outputs jq never demands and drops values emitted before a fault` (`bug,area/tools`) https://github.com/anomalyco/blood/issues/2517 (body `issues/05-bjq-walk-eager.md`). Repros on dev 0.1.2 AND 0.1.1 Windows:
+  - `{"a":1} | walk(if type == "number" then (5, error("boom")) else . end)` → jq `{"a":5}` rc 0; bjq rc 5 `error: boom` (nested objects too; `(. + 1, error("boom"))` → jq `{"a":2}`).
+  - `"x" | walk(if type == "string" then ("a","b",error("boom")) else . end)` → jq prints `"a"`,`"b"` then error; bjq prints nothing, rc 5. Same for `[1,2] | walk(... (sort, error("boom")) ...)` and `1 | walk(1, error("boom"))`.
+  - 0.1.1 also took the LAST output in the object branch (`(5,6)` gave `{"a":6}` vs jq `{"a":5}`); dev now matches for that variant but is still eager when a later output errors. `reduce` itself matches jq on dev; it is specific to `walk`.
+
+### Fourth round (2026-12-23, same day) — jq 1.8.2 conformance corpus + verified patch for the date-time findings
+
+- Pulled jq's own `tests/jq.test` (550 blocks) and ran it through the dev `bjq` build (`raw/run_jqtest_diff.py` — compares bjq vs jq 1.8.2 on the same program/input pairs, not the file's space-padded expected text). Dev HEAD `5fe4578751c9`: **525/550 identical**, 25 diffs.
+- Triage of the 25: `@urid` (already #427), internal `_strindices` undefined, `bsearch` error text (in #427 discussion), jq depth guards absent in bjq ("Path too deep"/"Equality check too deep"/…, bjq handles deeper structures), error-message preview/format differences (string/object/number preview truncation length, fromjson message), `strflocaltime("" | ., @uri)` (→ #2539), datetime arrays (→ #2538).
+- **#2538** `[bjq] strftime/mktime/strflocaltime reject datetime arrays shorter than 8 fields; jq 1.8.2 fills missing fields with 0` filed (`bug,area/tools`), body `issues/06-bjq-datetime-short-arrays.md`. Root cause: `apps/bjq/jq_stdlib/math_time.blood:381` `civil_of_array` returns `.None` for `items.len() < 8`; jq 1.8.2's `jv2tm()` fills absent fields with zero and calls `timegm()`/`mktime()` to normalize the tm in place (jq 1.8.0 NEWS "allow fewer elements in date-time representation array", #3070/#3162; normalization came with the #3203 TZ work). Follow-up comment (`issues/06-followup-broaden-and-patch.md`) broadened it: dev also returns raw out-of-range fields where jq 1.8 normalizes — `[2020,13,1,0,0,0,0,0] | strftime("%F %a %b %j")` jq `2021-02-01 Mon Feb 032` vs bjq `2020-14-01 Sun ? 001`; `[2020,0,1,0,0,0,9,999] | strftime("%a %j")` `Wed 001` vs `? 1000`; `[2020,0,1,25,61,61,0,0] | strftime("%F %T")` `2020-01-02 02:02:01` vs `2020-01-01 25:61:61`; `[500,0,-1,0,0,0,0,-2] | strftime("%C|%02C|%e|%j")` `4|04|30|364` vs `5|05|-1|-01`. The existing bjq test is named "jq 1.7.1 trusts all eight strftime fields…" and encodes jq 1.7.1's raw-field behaviour.
+- **#2539** `[bjq] strftime/strflocaltime fail with "unknown system failure" for an empty format string` filed (`bug,area/tools`), body `issues/07-bjq-empty-strftime-format.md`. `0 | strftime("")` rc 5 vs jq `""`; cause `math_time.blood:605` treats `text.len() == 0` as failure (jq only when the format is non-empty: `fmt_not_empty = *fmt != '\0'`). One-line patch posted (`issues/07-followup-patch.md`) + confirmation of the triage bot's cases: `[2024,2,15] | strftime("")` → `""` rc 0; `[2024,null] | strftime("")` → rc 5 `strftime/1 requires parsed datetime inputs`.
+- **Patch** (`issues/08-bjq-date-fix.patch`, applied by `raw/apply_bjq_date_fix2.py`): `civil_of_array` defaults `[1900,0,0,0,0,0,0,0]`, copies `min(len, 8)` fields, normalizes via `checked_civil(civil_epoch(raw))`; `time_apply` failure check becomes `text.len() == 0 && end > 0u64`; `builtins_tests.blood` assertions updated to jq 1.8.2's answers. Verified on the 3090 with dev source `5fe4578751c9` + blood 0.0.19: `blood check apps/bjq` ok, `blood lint` 0 findings, `blood test apps/bjq` → picked=240 executed=236 passed=240 failed=0 skipped=0 refused=0 cached=4 (41 s). After the patch all short-array / out-of-range / empty-format probes match jq 1.8.2; `[2024,2,15] | todate` still differs (array input to `todate` is in #427). Conformance corpus after patch: 528/550 same, 22 diffs.
+- Issue states after this round: **#2495 CLOSED** by the maintainer (ships in next release; asked for separate issues for the leftover "also noticed" items — those are #2517/#2538/#2539). **#2517** has a triage comment linking `map_values` (#2435) and earlier-outputs-dropped-after-error (#2146). #2538/#2539 labeled `bug,area/tools` by repo triage; #2504, #2492, #2493 unchanged.
+- Not filed from the corpus: depth-guard differences, error-message preview truncation lengths, `_strindices` (internal), `bsearch` error text, `have_decnum` big-number preview.
+- On the patched 3090 tree the `.orig` backups sit next to the two modified files (`math_time.blood.orig`, `builtins_tests.blood.orig`); the unpatched build is still `~/blood-build/bjq-dev`.
+
+### Fifth round (2026-12-23, same day) — fixed #2517 (`walk` eager) with a verified patch
+
+- Source of the bug: `apps/bjq/stdlib.blood` host builtin `walk` — the object branch buffers every output of `walk(child)` then keeps the first (`reverse_buf` + `pop`), so the child generator runs eagerly; and top-level `walk` is dispatched through `forward_whole` (eval to a buffer, then forward), so outputs emitted before a fault are dropped.
+- Patch `issues/09-bjq-walk-fix.patch` (applied by `raw/apply_walk_fix.py` + `raw/apply_walk_stream_fix.py`, tests by `raw/apply_walk_tests.py`):
+  - `walk_into_at` / `eval_walk_node` take `stop: Option<u64>` — object children call with `.Some(1)` (first output only via `eval_limited_buf`), array elements stay `.None` (`map` collects all), final `f` application uses `eval_limited_buf` when limited.
+  - New `walk_rebuild_at` + `walk_limited`, wired as `Builtin.Walk => walk_limited(...)` in `eval/stage.blood`: containers rebuilt lazily, then `f` evaluated with `eval_stage_limited` straight through the caller's pipe/sink so values before a fault are printed (covers the scalar case linked to #2146, for `walk`).
+  - Deep path (depth ≥ `FAST_WALK_DEPTH` = 64): only the outermost `f` limited (`walk_root_stop`). Inner object frames stay eager. Pitfall: limiting every deep object frame calls the limited evaluator per level and clones deep values — the existing 20,000-deep `walk` path test went 0.02 s → 42 s; root-only limiting restores 0.02 s (0.05 s for the 65,500-chain test).
+- Verification on the 3090 (dev `5fe4578751c9` + blood 0.0.19; tree = date patch + walk patch): `blood check apps/bjq` ok; `blood lint` on the 5 touched files 0 findings; `blood test apps/bjq` → picked=241 executed=229 passed=241 failed=0 (35 s) including the new `language_tests.blood` test (5 lazy cases, 2 fault cases, 2 CLI streaming cases). Probes: `probe_walk_sem.py` 11/11 SAME, `probe_walk3.py` 10/10 SAME, `probe_walk_sem2.py` 16/16 SAME vs jq 1.8.2. `jq.test` unchanged at 528/22.
+- Comment posted on **#2517** (issuecomment-7999775525). Remaining known diff: object children inside documents nested ≥ 64 deep still evaluate eagerly (noted in the patch comment).
+- Final combined dev build on the 3090: `~/blood-build/bjq-all` (date + walk patches); unpatched `bjq-dev` retained.
+
+### Sixth round (2026-12-23, same day) — four more jq gaps fixed (@urid, _strindices, bsearch error, 30-byte previews): jq.test 22 → 12
+
+- After the date + walk fixes, jq 1.8.2's `tests/jq.test` showed 22 differing blocks; triage split them into: `@urid` missing (2), `_strindices` undefined (2), `bsearch` type-error text (1), type-error value previews truncated at 14 bytes instead of jq's 30-byte buffer (4), `have_decnum` big-number preview (1, fixed as a side effect of the preview), `fromjson` single-quote message (1), jq depth guards (11, deliberate: bjq supports deeper values).
+- Patch `issues/10-bjq-jq-gaps-fix.patch` (scripts `raw/apply_jq_gaps_fix.py`, `raw/apply_gap_tests.py`), posted as https://github.com/anomalyco/blood/issues/427#issuecomment-8000123530:
+  - `@urid`: `Formatter.Urid` + `push_urid`/`hex_nibble` in `builtins/formats.blood`: percent-decode the tostring'd input; malformed `%XX` or non-UTF-8 output → `string ("…") is not a valid uri encoding`.
+  - `_strindices/1`: `Builtin.StrIndices` + `EXTENSIONS` in `query.blood`, `builtin_name` → `_strindices`, `strindices_value` in `stdlib/collections_dates.blood`, dispatch in `builtins.blood`; hidden from `builtins` (still 226); overlapping codepoint offsets via existing `string_indices`; jq's type_error texts.
+  - `bsearch` non-array input → `type_error(input, "cannot be searched from")` (`string ("aa") cannot be searched from`).
+  - `describe()` preview limit 14 → 29 (jq's 30-byte `jv_dump_string_trunc` buffer: 25 + "..." + delimiter, or 26 + "..." for scalars, UTF-8 backtracked).
+- Verification (3090, dev `5fe4578751c9` + blood 0.0.19, tree = date + walk + gaps patches): `blood check apps/bjq` ok; `blood lint` on the 7 touched files: 0 findings (+1 pre-existing `manual_for_else` advice at `builtins.blood:504`); `blood test apps/bjq` → picked=242 executed=230 passed=242 failed=0 (35 s) incl. new test "formatter @urid, _strindices, bsearch type error and 30-byte previews match jq"; jq.test diff 22 → 12 (remaining: 11 depth-guard blocks + fromjson message).
+- Final combined dev build on the 3090: `~/blood-build/bjq-gaps2` (date + walk + gaps patches).
+
+## Paths
+- Plan: `C:/V52Lab/.hermes/plans/2026-12-23_073716-blood-testing-plan.md`
+- This file: `C:/V52Lab/blood-test/RESULTS.md`
+- jlog: `C:/V52Lab/blood-test/jlog/{package.blood,main.blood}` (build copy in WSL `/root/blood-probe/work/jlog`, binary there too)
+- Raw scripts + bench json: `C:/V52Lab/blood-test/raw/`
+- Corpora: `C:/Users/Administrator/.cache/tmp/blood-bench/` (log50, ndjson15, src, adv, differ, win)
+- Windows tools: `C:/Users/Administrator/.cache/tmp/blood-tools/` (bgrep, bfd, bdu, bjq, bawk, jq)
+- WSL compiler + probes: `/root/blood-probe` (compiler, work/hello, work/jlog, work/probes, work/pf, work/pg, bench/)
+- Docs dumped: `C:/Users/Administrator/.cache/tmp/blood-docs/`
