@@ -252,6 +252,37 @@ Built the four apps not yet built from the same `dev 12cb7cf5d3` tree on the 309
 
 Issues filed this round: **#2707** (btoml toml-test exit code), **#2708** (bmd GFM autolinks) — both `bug, area/tools`. Upstream also cut compiler release **v0.0.20** (2026-12-23T16:02Z; compiler-only patch — memory-safety, method-call resolution, store pin). Our earlier items #2492, #2493, #2504, #2517, #2538, #2539, #427 remain open.
 
+### Eleventh round (2026-12-23, same day) — randomized differential fuzzing of the pure-Blood regex engine and the tools; cmark 0.31.2 built; 4 issues + 2 comments
+
+Randomized harnesses in `raw/`, all run on the 3090 against the dev `12cb7cf5d3` builds (`tools/`), references in `ref/`:
+
+| suite | tool vs reference | cases | result |
+|---|---|---|---|
+| bgrep regex fuzz (`linux_fuzz_bgrep_regex.py`) | bgrep 0.1.9 vs rg 16.0.0; random grammar (literals, classes, `\p{…}`, quantifiers, alternation, `(?i:…)`, anchors) × 21 flag sets (`-i -o -c -w -x -v -n -b -U --multiline-dotall --no-unicode -S -S -o -o -U -o -w -o -x -c -w -c --no-unicode -i --no-unicode`) | 37,200 (seed 7: 600×13; seeds 21/22: 700×21 each) | **0 diffs** on every flag set except `-U -o` (36) and `-S` / `-S -o` (14); invalid-pattern rejections identical too |
+| bsed fuzz (`linux_fuzz_bsed.py`) | bsed vs GNU sed 4.9 (`LC_ALL=C`), random scripts (s/p/d/=/y/q, ranges, BRE+ERE, `-n`) | 500 scripts | **0 semantic diffs**. 2 scripts invalid in both (range address on `q`): GNU sed rc 1 vs bsed rc 2 |
+| bsort fuzz (`linux_fuzz_bsort.py`) | bsort vs GNU sort, random data × random key specs/modifiers/flags | 500 runs | **0 diffs** |
+| bcsv fuzz (`linux_fuzz_bcsv.py`) | bcsv vs Python `csv`, random dialects (`;`/tab, `'` quote, CRLF), 300 docs; + 400 mutated inputs | 300 + 400 | **0 diffs** (dump, count, to-json, `--jobs 4`); mutations: 0 crashes (rc only 0/2) |
+| btoml fuzz (`linux_fuzz_btoml.py`) | btoml `--toml 1.0 --tagged` vs Python 3.12 `tomllib`, random docs + byte mutations | 400+600 docs (154 + 267 both-valid), 1,000 mutations | **all both-valid docs value-equal**; 0 accept/reject mismatches |
+| bmd fuzz (`linux_fuzz_bmd.py`) | bmd `--gfm` vs cmark-gfm, random markdown docs | 2,400 docs (seeds 3/4/5 × 800) | all diffs classified except **1 → #2760**; known classes: checkbox attribute order (331), escaped autolink candidate (134), `www.<single-label>` (70), entity range 0.29-vs-0.31 (65) |
+
+**bgrep findings** (from the regex fuzz, then minimized by `raw/linux_fuzz_bgrep_findings.py` + `_scope.py`):
+
+- **#2756** `-S` smart case: rg folds iff the pattern has ≥1 literal and no uppercase literal (`crates/regex/src/ast.rs` `AstAnalysis`: `Literal` and bracket-class literal/range endpoints count; `\p{…}`, `[[:posix:]]`, `\d\w\s` do not). bgrep folds literal-free patterns (`\p{Ll}`, `\p{Lowercase}`, `[[:lower:]]`, `[\p{Ll}]` match both cases; `\P{Ll}` folds to "no letters" → rc 1) and treats uppercase property names as uppercase literals (`-S 'foo\p{Lu}'` sensitive in bgrep, folded in rg). `apps/bgrep/matching_tests.blood:1750-1791` encodes the old model; README:170 too. Fix = `ignore_case = case_smart && has_literal && !has_upper_literal`.
+- **#2703** (open, filed by cz-aldabra — same day): `-U -o` extra blank lines for empty matches. Our fuzz hit the same class (36 cases: `\W*`, `\s*`, `$`, `(\W)*$`, `[^ab]*`, `\ncd|`, `b\n|`, `[^cd]*`). Applied their patch `0f59f43e` (`apps/bgrep/output/multiline.blood`) on dev `12cb7cf5d3`, rebuilt → all 8 of our `-U -o` repro cases become byte-identical to rg (comment 8006513521).
+- **#2758** `-U --json` record grouping (survives #2703's patch): bgrep emits one `match` record whose `lines.text` spans consecutive lines (`"ab\ncd\n"`), rg emits one record per line (`\W*`, `\s*`, `\w+\n|x*`, `b\n|`); matches/submatches identical. `search/multiline.blood` `regex_span_opens_next_line`/`opens_next` + `output/multiline.blood` `emit_multi_json_block`.
+- **#2759** `-U --vimgrep` (survives #2703's patch): extra `<stdin>:1:1:ab` row for a zero-length submatch at column 1 (`\W*`, `\s*`, `b\n|`); rg's per-match loop skips zero-length matches at line start (`line.start >= m.end`).
+- Agreeing for those inputs: plain, `-n`, `-c`, `--count-matches`, `-l`, `-o -b` after patch.
+
+**bmd findings** — built **cmark 0.31.2** from tag (`ref/cmark-0.31.2`) and compared directly (`raw/linux_bmd_vs_cmark_0312.py`):
+
+- `bmd --commonmark --html --unsafe-html` == **cmark 0.31.2 binary: 652/652** spec examples byte-identical (and == `spec.json`).
+- **#2760** list looseness: a list whose item is only an unterminated type 1–5 HTML block opener followed by a blank line (`1. <style>\n\n1. bar`, `- <style>\n\n- bar`, also `<pre>`, `<script>`, `<?php`, `<![CDATA[`, `<style`) renders tight in bmd, loose in cmark 0.31.2 and cmark-gfm (9 of a 17-case battery). Cause: `pkg/md/scan.blood` `literal_line`, `.Raw { kind }` branch appends blank lines without setting `p.separated` (the `.Indented` branch does). Patch `+            if blank { p.separated = true }` verified: `blood check pkg/md` ok, `blood test pkg/md` **141/141**, `blood test apps/bmd` **20/20**, spec **652/652**, battery **17/17** vs cmark 0.31.2, 2,400 random GFM docs (patched binary) no new diff class. Built as `tools/bmd-patched`; source tree restored to pristine afterwards.
+- **#2708 follow-up comment** (8006514204): boundary table (`<c>https://a.b/x`): bmd links after whitespace `* _ ~ ( " '` (GFM spec text + quotes), cmark-gfm and GitHub's live `POST /markdown` renderer link after any punctuation (`< | = , : ; / > { }`); bmd therefore matches the spec text/examples 610/614 where cmark-gfm is more permissive. `www.<single-label>` (`www.example`, `www.x`) is linked by cmark-gfm and GitHub, not by bmd (`auto_domain` counts periods only after `www.`). Backslash-escape cases (`a\_b@c.de`, `foo\+@bar.example.com`) remain the clear defect.
+
+Issue status after this round: new **#2756, #2758, #2759, #2760** (`bug, area/tools`). **#2493 closed** upstream by commit `55228f38` ("docs: fix examples that don't run as written", PR #2723). Open from us: #2492, #2504, #2517, #2538, #2539, #427, #2707, #2708; related: #2703.
+
+3090 state: `tools/bmd-patched`, `tools/bgrep-p2703` (both built from patched copies; `src/` restored to pristine `12cb7cf5d3` — `scan.blood.orig`, `output-multiline.blood.orig`, `output_tests.blood.orig` kept in `~/blood-build/`), `/tmp/cmark-0.31.2` build tree, logs `ref/fuzz-{bgrep,bgrep-21,bgrep-22,bgrep-findings,bsed,bsort,bcsv,btoml,btoml-3,bmd-3,bmd-4,bmd-5,bmd-patched-3,bmd-patched-4,bmd-patched-6}.log`, `ref/bmd-vs-cmark0312.log`.
+
 ## Paths
 - Plan: `C:/V52Lab/.hermes/plans/2026-12-23_073716-blood-testing-plan.md`
 - This file: `C:/V52Lab/blood-test/RESULTS.md`
