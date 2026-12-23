@@ -214,6 +214,24 @@ Dev 0.1.2 vs jq 1.8.2 results:
 - A stale copy of the earlier `apply_fromjson_fix.py` briefly put the FROMJSON_QUOTE test in `language_tests.blood` (it cannot catch the parse fault in-process); the committed script adds the CLI test in `cli_tests.blood` instead, generated from jq's own outputs.
 - Old 3090 tree kept as `~/blood-build/src-old`; binaries `bjq-dev`, `bjq-all`, `bjq-gaps2`, `bjq-427b`, `bjq-fj3` (round 4–7), `bjq-new` (current dev + all patches).
 
+### Ninth round (2026-12-23, same day) — Linux differential audit of the other Blood CLIs built from dev 12cb7cf5d3
+
+Built nine CLI apps from the same dev tree on the 3090 (`~/blood-build/tools/{bgrep,bawk2,bdu,bfd,bsed,bsort,bwc,bhash,bdiff}`, all `blood build <app>.main` ok) and compared them against the official Linux references (ripgrep **16.0.0** musl, fd **10.5.2** musl, gawk, GNU sed/sort/wc/diff/du, sha256sum) on a crafted corpus (unicode, CRLF, NUL-bytes, symlinks, broken link, hardlinks, `.gitignore`/`.ignore`/`.rgignore`/`.fdignore`, hidden files, space in names, unreadable file, nested dirs). Probe scripts: `raw/linux_tools_probe.py`, `raw/linux_tools_probe2.py`, `raw/linux_gitignore_probe.py` (run on the 3090 in `~/blood-build`).
+
+| tool | round 1 | round 2 | ignore-file probe | notes |
+|---|---|---|---|---|
+| bgrep vs rg 16.0.0 | 40/40 | 23/23 | 14/14 (git repo, hidden/no-ignore/no-ignore-vcs/no-ignore-dot/parent, -g/--iglob, --files) | byte-identical incl. PCRE backref error, context seps, binary, multiline, sort path, stdin |
+| bfd vs fd 10.5.2 | 27/32 | 18/20 | 13/13 | all non-order diffs were fd/bfd parallel order on limited (-1/--max-results) runs; sorted sets identical. Bad-regex error: bfd exits **2** ("bad command line" per its README), fd exits 1 — contract choice, not filed |
+| bawk2 vs gawk | 31/32 | 31/32 | — | only diff = `print 010, 0x10` (gawk default `8 16`); **bawk2 matches `gawk --posix`** (`10 0`), its README says POSIX awk. Function/printf/getline/arrays/regex/RS/OFS/exit all identical |
+| bsed vs GNU sed (LC_ALL=C) | 33/35 | 27/27 | — | 2 round-1 diffs were only the UTF-8 locale (`\w` multi-byte) and unknown-command exit 2; README declares C-locale regexes and exit 2 = invalid usage, so both intentional. `-i`, `-i.bak`, `-n -i`, perms 640 preserved, missing file rc=2 all match GNU |
+| bdu vs GNU du | 17/21 | — | — | non-s `-d` prints ranked summary (dust-style tool; `-s` gives du lines), `-a` is `--apparent` (README says not GNU `--all`). Hardlink LCA charging: `-b -d 1 .` gives `./src 225` vs du `249` while total 1353 identical — README documents "charging each inode once to the lowest common ancestor of its names", i.e. intentional and order-independent. `-s/-b/-k/-m/--inodes/-l/-S/-c/--si/-h/-L/-H/-P/-x` matched |
+| bsort vs GNU sort | 23/23 | 15/15 | — | incl. -h, -V, -g/M, -M, -k ranges, -t, -s, -u, -z, -c/-C, --sort=version, arbitrary-precision -n, --batch-size |
+| bwc vs GNU wc | 18/18 | 13/13 | — | -l/-w/-c/-m/-L incl. NUL bytes, invalid UTF-8, NBSP, CRLF, tabs, multiple files/stdin, error order |
+| bhash vs sha256sum | 6/8 | — | — | hash/--tag/empty/binary/stdin identical; missing-file rc=2 (sha256sum=1) is bhash's documented check-mode convention? README has **no exit-status section** and `--help` prints none; source/tests define 0/1(`-c` mismatch)/2(errors). `-c` good/bad/mixed/missing/space-name all match sha256sum rc (`-q` is bhash-only, GNU has no -q) |
+| bdiff vs GNU diff | 22/24 | 11/14 | — | remaining diffs explained: bdiff is GNU **C-locale** by design (its `title.blood` documents "GNU's C-locale pathname quoting"): `-c` ctime timestamps and `-y` byte widths match `LC_ALL=C diff` exactly (incl. multibyte line); under UTF-8 GNU switches to ISO-ns/display width, so they differ there. `--stat` is bdiff-only; GNU has `-x`, bdiff doesn't. `-u file -` timestamp delta = run-time "now". `--apply` round-trips (incl. no-newline-at-EOF `\ No newline`), strict: no offset/fuzz/reverse (not claimed) |
+
+Net: no new defect worth filing from this round — the tools are unusually faithful; the divergences found are all documented design choices (C-locale regexes/diff headers, POSIX-only awk numbers, dust-style bdu UI, hardlink LCA accounting) or trivial contract differences (bfd bad-regex exit 2 vs fd 1; bhash exit-status docs absent). Probe scripts kept in `raw/` for reruns; `~/blood-build/gitrepo` holds the ignore-semantics fixture (use an empty `.git/` marker dir — no `git` binary on the 3090; `chmod 644 pl/unreadable.txt` before `cp -a`).
+
 ## Paths
 - Plan: `C:/V52Lab/.hermes/plans/2026-12-23_073716-blood-testing-plan.md`
 - This file: `C:/V52Lab/blood-test/RESULTS.md`
