@@ -1,0 +1,1 @@
+One gap in the patch above: `userSpaceOnUse` gradients inside a nested viewport still measure percentages against the outer one. There is a follow-up patch with a test in [#3372](https://github.com/anomalyco/blood/issues/3372), which goes on top of this one.

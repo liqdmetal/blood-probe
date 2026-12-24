@@ -370,6 +370,15 @@ Notes:
 
 **Not covered:** live network and TLS sessions, PostgreSQL against a server, concurrent and crash-recovery use of `bsqlite`, PDF merging, `protoc` as a reference, ARM and WASM targets, inputs above about 60 MB, and the packages not named in this section.
 
+**Follow-ups (2026-12-24)**, answering reviewer questions on three reports, on `dev` 06bc8114:
+
+- **#3372 / #3371:** the two patches together still measured `userSpaceOnUse` gradient percentages, and the `x2` default, against the outer viewport inside a nested `<svg>`. A third patch resolves them at paint time: 1,200 random documents, 635 wrong before, 0 after; 87 of 87 tests with all SVG patches stacked.
+- **#3376 / #3375:** `currentColor` with `!important` needs both patches, and then matches resvg and CairoSVG.
+- **#3357:** `\b{end}` with `--engine auto --crlf` needs our patch and the open PR #1475 (for #1370). Together all four flag combinations match `rg`.
+- **#3378** is fixed and closed upstream (#3449); our repro passes on `dev`.
+
+Scripts: `raw/round13/followups/`.
+
 ## Paths
 - Plan: `C:/V52Lab/.hermes/plans/2026-12-23_073716-blood-testing-plan.md`
 - This file: `C:/V52Lab/blood-test/RESULTS.md`
