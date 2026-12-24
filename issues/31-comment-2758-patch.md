@@ -1,6 +1,7 @@
 Here is a patch: one `match` record per line, unless a single match crosses the line boundary.
 
-- Random patterns against `rg 16.0.0`, 32,263 cases: 0 got worse. In the seed that leaves out unrelated flags, 335 of 11,068 differed before and 21 after. The leftovers I looked at are different matches, not record grouping.
+- Random patterns against `rg 16.0.0`, 32,263 cases without `-r`: 0 got worse. In the seed that leaves out unrelated flags, 335 of 11,068 differed before and 21 after. The leftovers I looked at are different matches, not record grouping.
+- **With `-r` there is one narrow regression.** `printf 'b\n\n\nB' | bgrep --no-config -U --json -r '<$0$1>' '(?m)^\s*$'` should give the replacement `<\n>`, and with the patch it gives `<\n\n>`. Out of 2,251 cases with `-r`, 352 differed from `rg` before and 32 after, but 9 of those 32 were right before. Plain `-U -r` output already has the same mistake without the patch, so the cause is probably in how matches are replayed for replacements.
 - `blood test apps/bgrep` on `dev` 13e6d06a: 448 of 450, with the same 2 failures on unpatched code (I ran as root). The new test fails without the source change.
 - Works together with the patches for #2703, #2756 and #2759: built as one, 0 cases got worse.
 - Applies cleanly to `dev` 37a6a134. The patch for #2700 edits the same file.

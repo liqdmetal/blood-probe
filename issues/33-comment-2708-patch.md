@@ -4,7 +4,7 @@ Here is a patch for the backslash-escape part. It does not cover URLs after `<` 
 
 **It conflicts with the patch in #3154.** One hunk in `auto_email_at` fails, and after merging it by hand `a\_b@c.de` gets the wrong `href` (`mailto:a%5C_b@c.de`). #3154 sets addresses with `_` aside and links their raw source later, so whichever lands second has to resolve the escapes there. I haven't written that merge.
 
-- Random text with escaped addresses against `cmark-gfm`, 6,000 cases: 2,237 differed before, 641 after. 3 got worse, for example `\.\_@b.\_de@@c.de x`. They have two `@` or two addresses run together, and without the backslashes the same text already differs from `cmark-gfm` today.
+- Random text with escaped addresses against `cmark-gfm`, 6,000 cases: 2,237 differed before, 641 after. 3 got worse, for example `\.\_@b.\_de@@c.de x`. They have two `@`, two addresses run together, or `.-` right after the domain, and without the backslashes the same text already differs from `cmark-gfm` today.
 - `blood test pkg/md` on `dev` 13e6d06a: 142 of 142, and `apps/bmd` 20 of 20. The new test fails without the source change.
 - Applies cleanly to `dev` 37a6a134.
 

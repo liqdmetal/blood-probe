@@ -35,7 +35,7 @@ The patches are independent. Both add a test at the end of `datetime_tests.blood
 - `blood test pkg/bsqlite` at 13e6d06a: 1,622 of 1,622 with the first patch. With the second, 1,619 of 1,622; the other 3 hit the 30 s limit on a busy machine and pass when run alone.
 - Each new test fails without its source change.
 
-This doesn't cover every date difference: `unixepoch(x, 'unixepoch', 'subsec')` on some large real numbers is still 1 ms off.
+This doesn't cover every date difference. `strftime('%J')` keeps a separate last-digit error after the second patch: `strftime('%J', 3216139.6448)` gives `3216139.644799999`, and SQLite gives `3216139.6448`. That probably comes from its 16-digit formatting. Also, `unixepoch(x, 'unixepoch', 'subsec')` on some large real numbers is still 1 ms off.
 
 **Patch 1: modifier parsing**
 
