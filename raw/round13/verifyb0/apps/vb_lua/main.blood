@@ -1,0 +1,19 @@
+/// stdin is one Lua chunk; prints output lines then OK or the error.
+namespace vb_lua
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        match (try lua.Vm.new()) {
+            .Ok(v) => {
+                let vm = v
+                match (try vm.eval(s)) {
+                    .Ok(_) => o.push_str("OK\n"),
+                    .Err(e) => { o.push_str("ERR "); o.push_str("${e}"); o.push_byte('\n') },
+                }
+                for l in vm.take_output() { o.push_str(l); o.push_byte('\n') }
+            },
+            .Err(_) => o.push_str("VMERR\n"),
+        }
+    }?
+    0
+}

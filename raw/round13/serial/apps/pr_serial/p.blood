@@ -1,0 +1,157 @@
+namespace pr_serial
+
+priv fn p_walk(mut r: proto.Reader, d: [u8], mut o: std.bytes.Bytes) fails { proto.Error } {
+    while r.next(d)? is .Some(f) {
+        o.push_str("${f.number()} ${f.wire()} ")
+        match f.wire() {
+            .Varint => o.push_str("${r.uint64(d, f)?} ${r.uint32(d, f)?} ${r.int64(d, f)?} ${r.int32(d, f)?} ${r.sint32(d, f)?} ${r.sint64(d, f)?} ${r.bool(d, f)?} ${r.enum_i32(d, f)?}"),
+            .Fixed32 => o.push_str("${r.fixed32(d, f)?} ${r.sfixed32(d, f)?}"),
+            .Fixed64 => o.push_str("${r.fixed64(d, f)?} ${r.sfixed64(d, f)?}"),
+            .LengthDelimited => {
+                hex(mut o, r.bytes_view(d, f)?)
+                let a: Vec<u64> = []
+                match (try r.read_repeated_uint64(d, f, mut a)) {
+                    .Ok(_) => o.push_str(" pu${a}"),
+                    .Err(_) => o.push_str(" puE"),
+                }
+                let b: Vec<i32> = []
+                match (try r.read_repeated_sint32(d, f, mut b)) {
+                    .Ok(_) => o.push_str(" ps${b}"),
+                    .Err(_) => o.push_str(" psE"),
+                }
+                let c: Vec<i32> = []
+                match (try r.read_repeated_int32(d, f, mut c)) {
+                    .Ok(_) => o.push_str(" pi${c}"),
+                    .Err(_) => o.push_str(" piE"),
+                }
+                let e: Vec<u32> = []
+                match (try r.read_repeated_fixed32(d, f, mut e)) {
+                    .Ok(_) => o.push_str(" pf${e}"),
+                    .Err(_) => o.push_str(" pfE"),
+                }
+                let g: Vec<i64> = []
+                match (try r.read_repeated_sfixed64(d, f, mut g)) {
+                    .Ok(_) => o.push_str(" pg${g}"),
+                    .Err(_) => o.push_str(" pgE"),
+                }
+                let h: Vec<bool> = []
+                match (try r.read_repeated_bool(d, f, mut h)) {
+                    .Ok(_) => o.push_str(" pb${h}"),
+                    .Err(_) => o.push_str(" pbE"),
+                }
+                match (try r.string(d, f)) {
+                    .Ok(_) => o.push_str(" s"),
+                    .Err(_) => o.push_str(" sE"),
+                }
+            },
+            _ => {
+                o.push_str("(")
+                let g: proto.Reader = r.group(d, f)?
+                p_walk(mut g, d, mut o)?
+                o.push_str(")")
+            },
+        }
+        o.push_byte('\n')
+    }
+}
+
+pub fn p_run(sub: u8, n: u64, d: [u8], mut o: std.bytes.Bytes) {
+    if sub == 'k' {
+        if (try p_unk(d, n.to_u32(), mut o)) is .Err(e) { o.push_str("ERR ${e.at} ${e.fault}") }
+        return
+    }
+    if sub == 'w' {
+        p_write(d, mut o)
+        return
+    }
+    match (try proto.Reader.new(d, proto.Options.standard())) {
+        .Ok(r0) => {
+            let r: proto.Reader = r0
+            if (try p_walk(mut r, d, mut o)) is .Err(e) { o.push_str("ERR ${e.at} ${e.fault}") }
+        },
+        .Err(_) => o.push_str("ERR"),
+    }
+}
+
+priv fn p_unk(d: [u8], n: u32, mut o: std.bytes.Bytes) fails { proto.Error } {
+    let r: proto.Reader = proto.Reader.new(d, proto.Options.standard())?
+    let u: proto.UnknownFields = proto.UnknownFields.empty()
+    while r.next(d)? is .Some(f) {
+        r.keep_unknown(d, f, mut u)?
+    }
+    let w: proto.Writer = proto.Writer.new()
+    w.unknown_fields(u)
+    hex(mut o, w.view_of())
+    let g: Vec<proto.Field> = u.get(n)?
+    o.push_str(" ${g.len()}")
+    for i in 0..g.len() {
+        o.push_byte(' ')
+        hex(mut o, g[i].raw(u.view_of()))
+    }
+    let c: u64 = u.remove(n)?
+    o.push_str(" ${c} ")
+    hex(mut o, u.view_of())
+}
+
+priv fn p_write(d: [u8], mut o: std.bytes.Bytes) {
+    let w: proto.Writer = proto.Writer.new()
+    let a: Vec<u64> = []
+    let i: u64 = 0
+    while i + 8 <= d.len {
+        a.push(std.bytes.load_u64_le(d, i))
+        i += 8
+    }
+    let u32s: Vec<u32> = []
+    let i32s: Vec<i32> = []
+    let i64s: Vec<i64> = []
+    let bs: Vec<bool> = []
+    let f32s: Vec<f32> = []
+    let f64s: Vec<f64> = []
+    for k in 0..a.len() {
+        let v: u64 = a[k]
+        let lo: u32 = (v & 0xffff_ffff).to_u32()
+        let j: i32 = w32(lo)
+        let l: i64 = w64(v)
+        u32s.push(lo)
+        i32s.push(j)
+        i64s.push(l)
+        bs.push(v != 0)
+        f32s.push(std.f32.from_bits(lo))
+        f64s.push(std.f64.from_bits(v))
+        w.uint32(1, lo)
+        w.uint64(2, v)
+        w.int32(3, j)
+        w.int64(4, l)
+        w.sint32(5, j)
+        w.sint64(6, l)
+        w.bool(7, v != 0)
+        w.enum_i32(8, j)
+        w.fixed32(9, lo)
+        w.sfixed32(10, j)
+        w.float(11, std.f32.from_bits(lo))
+        w.fixed64(12, v)
+        w.sfixed64(13, l)
+        w.double(14, std.f64.from_bits(v))
+    }
+    w.packed_uint32(21, u32s.view_of())
+    w.packed_uint64(22, a.view_of())
+    w.packed_int32(23, i32s.view_of())
+    w.packed_int64(24, i64s.view_of())
+    w.packed_sint32(25, i32s.view_of())
+    w.packed_sint64(26, i64s.view_of())
+    w.packed_bool(27, bs.view_of())
+    w.packed_enum_i32(28, i32s.view_of())
+    w.packed_fixed32(29, u32s.view_of())
+    w.packed_sfixed32(30, i32s.view_of())
+    w.packed_float(31, f32s.view_of())
+    w.packed_fixed64(32, a.view_of())
+    w.packed_sfixed64(33, i64s.view_of())
+    w.packed_double(34, f64s.view_of())
+    o.push_bytes(w.view_of())
+}
+
+@overflow(wrap)
+priv fn w32(x: u32) -> i32 { x.to_i32() }
+
+@overflow(wrap)
+priv fn w64(x: u64) -> i64 { x.to_i64() }

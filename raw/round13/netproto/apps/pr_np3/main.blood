@@ -1,0 +1,219 @@
+namespace pr_np3
+
+fn hx(s: str) -> Vec<u8> { std.enc.hex_decode_vec(s) ?? [] }
+fn hs(s: str) -> str { std.bytes.to_str(hx(s).view_of()) ?? "BADUTF" }
+fn ph(mut o: str, b: [u8]) { std.enc.push_hex(mut o, b, b.len()) }
+fn nu(s: str) -> u64 { let at: u64 = 0; std.bytes.parse_u64(s, 10, mut at) ?? 0 }
+fn nums(s: str, sep: str) -> Vec<u64> {
+    let v: Vec<u64> = []
+    if s == "" { return v }
+    for p in s.split(sep) { v.push(nu(p)) }
+    v
+}
+fn wire(s: str) -> Vec<http.H2Field> {
+    let v: Vec<http.H2Field> = []
+    if s == "" { return v }
+    for p in s.split(".") {
+        let kv: Vec<str> = p.split("-")
+        v.push(http.H2Field.new(hx(kv[0]).view_of(), hx(kv[1]).view_of()))
+    }
+    v
+}
+fn sf(mut o: str, fs: Vec<http.H2Field>) {
+    let first = true
+    for f in fs { if !first { o.push(".") }; first = false; ph(mut o, f.name.view_of()); o.push("-"); ph(mut o, f.value.view_of()) }
+}
+fn er(mut o: str, e: http.H2Error) { o.push("E:"); o.push_u64(e.stream.to_u64()); o.push(":"); o.push_u64(e.code.to_u32().to_u64()); o.push(" ") }
+fn id(mut o: str, k: str, n: u32) { o.push(k); o.push(":"); o.push_u64(n.to_u64()); o.push(":") }
+fn ev1(mut o: str, e: http.H2Event) {
+    match e {
+        .Message { stream, message } => { id(mut o, "M", stream); sf(mut o, message.headers); o.push(":"); ph(mut o, message.body.view_of()); o.push(":"); sf(mut o, message.trailers) },
+        .Informational { stream, headers } => { id(mut o, "I", stream); sf(mut o, headers) },
+        .Reset { stream, code } => { id(mut o, "X", stream); o.push_u64(code.to_u64()) },
+        .GoAway { last, code } => { id(mut o, "G", last); o.push_u64(code.to_u64()) },
+    }
+    o.push(" ")
+}
+fn ev2(mut o: str, e: http.H2StreamEvent) {
+    match e {
+        .Headers { stream, headers, end_stream } => { id(mut o, "H", stream); sf(mut o, headers); o.push(if end_stream { ":1" } else { ":0" }) },
+        .Data { stream, bytes, end_stream } => { id(mut o, "D", stream); ph(mut o, bytes.view_of()); o.push(if end_stream { ":1" } else { ":0" }) },
+        .Trailers { stream, trailers } => { id(mut o, "T", stream); sf(mut o, trailers) },
+        .Informational { stream, headers } => { id(mut o, "I", stream); sf(mut o, headers) },
+        .Reset { stream, code } => { id(mut o, "X", stream); o.push_u64(code.to_u64()) },
+        .GoAway { last, code } => { id(mut o, "G", last); o.push_u64(code.to_u64()) },
+    }
+    o.push(" ")
+}
+fn ev3(mut o: str, e: http.H2GrpcEvent, src: [u8]) {
+    match e {
+        .None => return,
+        .GrpcHeaders { head } => { id(mut o, "H", head.stream); o.push_u64(head.status_err_kind.to_u64()); o.push(if head.end_stream { ":1" } else { ":0" }) },
+        .DataSlice { stream, start, stop, end_stream } => { id(mut o, "D", stream); ph(mut o, src[start..stop]); o.push(if end_stream { ":1" } else { ":0" }) },
+        .DataBytes { stream, bytes, end_stream } => { id(mut o, "D", stream); ph(mut o, bytes.view_of()); o.push(if end_stream { ":1" } else { ":0" }) },
+        .Trailers { stream, fields } => { id(mut o, "T", stream); sf(mut o, fields) },
+        .Reset { stream, code } => { id(mut o, "X", stream); o.push_u64(code.to_u64()) },
+    }
+    o.push(" ")
+}
+/// true: terminal
+fn feed(mut c: http.H2Conn, mode: str, src: [u8], mut out: std.bytes.Bytes, mut o: str) -> bool {
+    let at: u64 = 0
+    let guard: u64 = 0
+    while at < src.len() {
+        guard += 1
+        if guard > 100000 { o.push("LOOP"); return true }
+        let dead = try {
+            if mode == "B" {
+                match (H2Rx.b(mut c, src, mut at, mut out)?) { .Some(e) => ev1(mut o, e), .None => () }
+            } else if mode == "S" {
+                match (H2Rx.s(mut c, src, mut at, mut out)?) { .Some(e) => ev2(mut o, e), .None => () }
+            } else if mode == "Z" {
+                let before = at
+                let e = c.try_receive_data_slice(src, mut at, mut out)?
+                ev3(mut o, e, src)
+                if at == before { match (H2Rx.s(mut c, src, mut at, mut out)?) { .Some(x) => ev2(mut o, x), .None => () } }
+            } else {
+                let e = c.receive_grpc(src, mut at, mut out)?
+                ev3(mut o, e, src)
+            }
+            false
+        } catch { e => { er(mut o, e); e.stream == 0 } }
+        if dead { return true }
+    }
+    false
+}
+struct H2Rx {}
+fn H2Rx.b(mut c: http.H2Conn, src: [u8], mut at: u64, mut out: std.bytes.Bytes) -> Option<http.H2Event> fails { http.H2Error } { c.receive(src, mut at, mut out)? }
+fn H2Rx.s(mut c: http.H2Conn, src: [u8], mut at: u64, mut out: std.bytes.Bytes) -> Option<http.H2StreamEvent> fails { http.H2Error } { c.receive_stream(src, mut at, mut out)? }
+
+fn h2(f: Vec<str>, mut o: str) {
+    let cf = nums(f[3], ",")
+    let mode = f[2].clone()
+    let cfg = http.H2Config { mode: if mode == "B" { .Buffered } else { .Streaming }, max_streams: cf[0].to_u32(), max_body: cf[1], initial_stream_window: cf[2].to_u32(), connection_window: cf[3].to_u32() }
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let c = http.H2Conn.open(if f[1] == "S" { .Server } else { .Client }, cfg, mut out)
+    o.push(">"); ph(mut o, out.view_of()); out.clear()
+    for op in f[4].split(";") {
+        o.push("|")
+        let a: Vec<str> = op.split(",")
+        let k: str = a[0].clone()
+        try {
+            if k == "f" {
+                let b = hx(a[1])
+                let prev: u64 = 0
+                let cs = nums(a[2], ".")
+                cs.push(b.len())
+                for x in cs {
+                    if x > prev {
+                        if feed(mut c, mode, b.view_of()[prev..x], mut out, mut o) { break }
+                        prev = x
+                    }
+                }
+            } else if k == "q" {
+                let i = c.request(http.H2Message { headers: wire(a[1]), body: hx(a[2]), trailers: wire(a[3]) }, mut out)?
+                o.push("="); o.push_u64(i.to_u64()); o.push(" ")
+            } else if k == "r" {
+                c.respond(nu(a[1]).to_u32(), http.H2Message { headers: wire(a[2]), body: hx(a[3]), trailers: wire(a[4]) }, mut out)?
+            } else if k == "o" {
+                let i = c.open_stream(wire(a[1]), a[2] == "1", mut out)?
+                o.push("="); o.push_u64(i.to_u64()); o.push(" ")
+            } else if k == "h" { c.send_headers(nu(a[1]).to_u32(), wire(a[2]), a[3] == "1", mut out)?
+            } else if k == "d" { let b = hx(a[2]); c.send_data(nu(a[1]).to_u32(), b.view_of(), a[3] == "1", mut out)?
+            } else if k == "t" { c.send_trailers(nu(a[1]).to_u32(), wire(a[2]), mut out)?
+            } else if k == "R" { c.respond_head(nu(a[1]).to_u32(), wire(a[2]), a[3] == "1", mut out)?
+            } else if k == "E" { let b = hx(a[2]); c.respond_data(nu(a[1]).to_u32(), b.view_of(), a[3] == "1", mut out)?
+            } else if k == "w" { c.release_stream_capacity(nu(a[1]).to_u32(), nu(a[2]), mut out)?
+            } else if k == "l" { c.release_stream_capacity_lazy(nu(a[1]).to_u32(), nu(a[2]), mut out)?
+            } else if k == "x" { c.cancel(nu(a[1]).to_u32(), mut out)
+            } else if k == "a" { c.drain(mut out) }
+        } catch { e => { o.push("!"); er(mut o, e) } }
+        if out.len() > 0 { o.push(">"); ph(mut o, out.view_of()) }
+        out.clear()
+    }
+    o.push("|"); o.push_u64(c.active())
+}
+
+fn meth(s: str) -> http.Method {
+    match s { "G" => .Get, "H" => .Head, "P" => .Post, "U" => .Put, "D" => .Delete, "A" => .Patch, _ => .Options }
+}
+fn router(f: Vec<str>, mut o: str) {
+    let b = http.RouterBuilder.new()
+    let i: u32 = 0
+    if f[1] != "" { for r in f[1].split(";") {
+        let a: Vec<str> = r.split(",")
+        try { b.add(meth(a[0]), hs(a[1]), i)? } catch { _ => { o.push("ADDERR "); o.push_u64(i.to_u64()); return } }
+        i += 1
+    } }
+    let rt: Option<http.Router> = try { .Some(http.RouterBuilder.compile(move b)?) } catch { e => {
+        o.push(match e { .Duplicate { .. } => "Dup", .AmbiguousParam { .. } => "AmbP", .AmbiguousAffix { .. } => "AmbA", .DuplicateRouteId { .. } => "DupI", .InvalidPattern { .. } => "Inv", .BacktrackLimitExceeded { .. } => "BT" }); .None } }
+    let .Some(r) = rt else { return }
+    let q = f[2].split(";")
+    for x in q {
+        let a: Vec<str> = x.split(",")
+        let t = hx(a[1])
+        let sp: [http.ParamSpan; 16] = [http.ParamSpan { off: 0, len: 0 }; 16]
+        match r.match_target_bytes(meth(a[0]), t.view_of(), mut sp) {
+            .Found { index, param_count, query, has_query, .. } => {
+                o.push("F"); o.push_u64(index)
+                for k in 0..param_count.to_u64() { o.push(","); o.push_u64(sp[k].off.to_u64()); o.push("+"); o.push_u64(sp[k].len.to_u64()) }
+                if has_query { o.push("?"); ph(mut o, t.view_of()[query.off.to_u64() .. (query.off + query.len).to_u64()]) }
+            },
+            .OptionsStar { allow } => { o.push("*"); o.push(allow) },
+            .WrongMethod { allow } => { o.push("W"); o.push(allow) },
+            .NotFound => o.push("N"),
+            .BadTarget => o.push("B"),
+        }
+        o.push("|")
+    }
+}
+
+fn run(f: Vec<str>, mut o: str) {
+    let m = f[0]
+    if m == "H2" { h2(f, mut o)
+    } else if m == "RT" { router(f, mut o)
+    } else if m == "BR" {
+        match http.parse_byte_range(hs(f[1]), std.num.parse_u64(f[2]) catch { _ => 0 }) {
+            .None => o.push("N"), .Ignore => o.push("I"), .Unsatisfiable => o.push("U"),
+            .Satisfied(r) => { o.push_u64(r.start); o.push("-"); o.push_u64(r.end) },
+        }
+    } else if m == "IR" {
+        o.push(if http.if_range_matches(hs(f[1]), .None, .Some(hs(f[2]))) { "1" } else { "0" })
+    } else if m == "CC" {
+        let a = hx(f[1])
+        let sc: u64 = 0
+        let ts: Option<std.time.Timestamp> = if f[2] == "" { .None } else { .Some(std.time.Timestamp { ns: nu(f[2]).to_i64() * 1000000000 + 5 }) }
+        let et: Option<str> = if f[3] == "" { .None } else { .Some(hs(f[3])) }
+        match http.next_request(a.view_of(), mut sc, 100000) {
+            .Whole { req } => o.push(match http.check_conditions(req, a.view_of(), ts, et) { .Proceed => "P", .NotModified => "N", .PreconditionFailed => "F" }),
+            _ => o.push("REQ"),
+        }
+    } else if m == "TC" {
+        match http.TraceContext.parse(hs(f[1])) { .Some(t) => { o.push_u64(t.version.to_u64()); o.push(" "); o.push(http.TraceContext.format(t)) }, .None => o.push("-") }
+    } else if m == "RA" {
+        match http.parse_retry_after_secs(hs(f[1])) { .Some(t) => o.push_u64(t), .None => o.push("-") }
+    } else if m == "QP" {
+        match (try http.parse_query_pairs(hs(f[1]))) { .Ok(v) => for (k, x) in v { ph(mut o, k); o.push("="); ph(mut o, x); o.push("&") }, .Err(_) => o.push("ERR") }
+    } else if m == "HT" {
+        let b = http.HtmlBuf.new()
+        b.elem("p", [("title", hs(f[1]))], hs(f[1]))
+        ph(mut o, http.SafeHtml.into_str(http.HtmlBuf.finish(move b)))
+    } else if m == "HH" {
+        let out: std.bytes.Bytes = std.bytes.Bytes.new()
+        let a = hx(f[1])
+        match (try http.hpack_huffman_decode(a.view_of(), mut out)) { .Ok(_) => ph(mut o, out.view_of()), .Err(_) => o.push("ERR") }
+    } else { o.push("??") }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        std.bytes.each_line(s, mut o) { ln, mut out =>
+            let t: str = std.bytes.to_str(ln) ?? ""
+            let r: str = ""
+            run(t.split("\t"), mut r)
+            out.push_str(r)
+            out.push_byte('\n')
+        }
+    }?
+    0
+}

@@ -1,0 +1,88 @@
+/// Probe.
+namespace pr_jwt
+
+@derive(std.Json)
+struct Any {
+    pub exp: Option<f64>
+}
+
+fn alg(s: str) -> jwt.Algorithm {
+    if s == "HS256" { return .HS256 }
+    if s == "HS384" { return .HS384 }
+    if s == "HS512" { return .HS512 }
+    .EdDSA
+}
+
+fn hexd(s: str) -> Vec<u8> { std.enc.hex_decode_vec(s) ?? [] }
+
+fn vkey(a: str, k: [u8]) -> jwt.VerifyingKey fails { jwt.Error } {
+    if a == "HS256" { return jwt.VerifyingKey.hs256(k)? }
+    if a == "HS384" { return jwt.VerifyingKey.hs384(k)? }
+    if a == "HS512" { return jwt.VerifyingKey.hs512(k)? }
+    jwt.VerifyingKey.ed25519_public(k)?
+}
+
+fn skey(a: str, k: [u8]) -> jwt.SigningKey fails { jwt.Error } {
+    if a == "HS256" { return jwt.SigningKey.hs256(k)? }
+    if a == "HS384" { return jwt.SigningKey.hs384(k)? }
+    if a == "HS512" { return jwt.SigningKey.hs512(k)? }
+    jwt.SigningKey.ed25519_seed(k)?
+}
+
+fn one(p: Vec<str>, mode: u64) -> str fails { jwt.Error } {
+    let a = p[1]
+    let k = hexd(p[2])
+    let now = std.num.parse_i64(p[3]) ?? 0
+    let lee = std.num.parse_u64(p[4]) ?? 0
+    let key = vkey(a, k)?
+    let v = jwt.Validation { allowed_algorithms: jwt.AlgorithmSet.only(alg(a)), now, leeway: lee, require_exp: false }
+    if p[5] != "" { v.audience = .Some(p[5].clone()) }
+    if p[6] != "" { v.issuer = .Some(p[6].clone()) }
+    if mode == 0 {
+        let t = jwt.verify(p[7], key, v)?
+        return t.payload_json
+    }
+    if mode == 1 {
+        let t = jwt.verify_claims(p[7], key, v)?
+        return "ok"
+    }
+    let t = jwt.verify_typed<Any>(p[7], key, v)?
+    "ok"
+}
+
+fn wrap(p: Vec<str>, mode: u64) -> str {
+    try { "OK ${one(p, mode)?}" } catch { e => "$e" }
+}
+
+fn signit(p: Vec<str>) -> str fails { jwt.Error } {
+    let k = skey(p[1], hexd(p[2]))?
+    let h = jwt.Header.with_kid(alg(p[1]), p[3])
+    let c = jwt.Claims.empty()
+    c.iss = .Some(p[4].clone())
+    c.sub = .Some(p[5].clone())
+    c.aud = .Some(.Many([p[4].clone(), p[5].clone()]))
+    c.exp = .Some(std.num.parse_i64(p[6]) ?? 0)
+    let t = jwt.sign(h, c, k)?
+    let u = jwt.sign_raw_payload(h, p[7], k)?
+    "$t $u"
+}
+
+fn line(ln: str, mut o: std.bytes.Bytes) {
+    let p = ln.split("\t")
+    while p.len() < 8 { p.push("") }
+    if p[0] == "v" {
+        o.push_str("${wrap(p, 0)}\t${wrap(p, 1)}\t${wrap(p, 2)}")
+    } else {
+        o.push_str(try { signit(p)? } catch { e => "$e" })
+    }
+    o.push_byte('\n')
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        std.bytes.each_line(s, mut o) { ln, mut out =>
+            line(std.bytes.to_str(ln) ?? "bad", mut out)
+        }
+    }?
+    0
+}

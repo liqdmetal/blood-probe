@@ -1,0 +1,7 @@
+Package {
+    name: "pr_semver"
+    src: "."
+    entry: "pr_semver.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "semver" }]
+}

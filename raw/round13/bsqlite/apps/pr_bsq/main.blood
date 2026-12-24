@@ -1,0 +1,131 @@
+/// Probe: lines `O path`, `Q hex`, `R hex`, `X hex` -> one result line each.
+namespace pr_bsq
+
+priv fn nib(b: u8) -> u8 {
+    if b <= '9' { b - '0' } else { b - 'a' + 10 }
+}
+
+priv fn unhex(h: [u8]) -> Vec<u8> {
+    let v: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < h.len {
+        v.push(nib(h[i]) * 16 + nib(h[i + 1]))
+        i += 2
+    }
+    v
+}
+
+priv fn hex(b: [u8], mut out: std.bytes.Bytes) {
+    let d: str = "0123456789abcdef"
+    for x in b {
+        out.push_byte(d.byte((x / 16).to_u64()))
+        out.push_byte(d.byte((x % 16).to_u64()))
+    }
+}
+
+priv fn put_err(e: bsqlite.Error, mut out: std.bytes.Bytes) {
+    out.push_str("ERR ")
+    out.push_str(bsqlite.error_text(e))
+}
+
+priv fn put_rows(rs: bsqlite.RowSet, mut out: std.bytes.Bytes) {
+    out.push_str("OK")
+    for row in rs.rows {
+        out.push_str(" |")
+        for v in row.vals {
+            out.push_byte(' ')
+            match v {
+                .Null => out.push_str("n"),
+                .Int(i) => { out.push_str("i"); out.push_str("$i") },
+                .Real(r) => { out.push_str("r"); out.push_str("${r.to_bits()}") },
+                .Text(t) => { out.push_str("t"); hex(t.view_of(), mut out) },
+                .Blob(t) => { out.push_str("b"); hex(t.view_of(), mut out) },
+            }
+        }
+    }
+}
+
+/// Each parameter: ` n`, ` i<dec>`, ` r<bits>`, ` t<hex>` or ` b<hex>`.
+priv fn params(t: str) -> Vec<bsqlite.OwnedVal> {
+    let out: Vec<bsqlite.OwnedVal> = []
+    let i: u64 = 0
+    while i < t.len {
+        i += 1
+        let j: u64 = i
+        while j < t.len && t.byte(j) != ' ' { j += 1 }
+        let k: u8 = t.byte(i)
+        let body: str = t[i + 1..j]
+        if k == 'i' { out.push(bsqlite.OwnedVal.Int((try std.num.parse_i64(body)).ok() ?? 0)) }
+        else if k == 'r' { out.push(bsqlite.OwnedVal.Real(std.f64.from_bits((try std.num.parse_u64(body)).ok() ?? 0))) }
+        else if k == 't' { out.push(bsqlite.OwnedVal.Text(unhex(body))) }
+        else if k == 'b' { out.push(bsqlite.OwnedVal.Blob(unhex(body))) }
+        else { out.push(bsqlite.OwnedVal.Null) }
+        i = j
+    }
+    out
+}
+
+priv fn session(path: str, lines: Vec<str>, start: u64, mut out: std.bytes.Bytes) -> u64 needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db: bsqlite.Database = if path == ":memory:" { bsqlite.Database.open_memory_rw()? } else { bsqlite.Database.open_rw(path)? }
+    defer bsqlite.Database.close(move db)
+    out.push_str("OPEN\n")
+    let i: u64 = start
+    while i < lines.len() {
+        let ln: str = lines[i]
+        if ln.len == 0 || ln.byte(0) == 'O' { break }
+        let cut: u64 = 2
+        while cut < ln.len && ln.byte(cut) != ' ' { cut += 1 }
+        let raw: Vec<u8> = unhex(ln[2..cut])
+        let ps: Vec<bsqlite.OwnedVal> = params(ln[cut..ln.len])
+        let sql: str = (try std.bytes.to_str(raw.view_of())).ok() ?? ""
+        if ln.byte(0) == 'X' {
+            match (try db.exec(sql)) {
+                .Ok(o) => out.push_str("OK c${o.changes} t${o.total_changes} l${o.last_insert_rowid}"),
+                .Err(e) => put_err(e, mut out),
+            }
+        } else if ln.byte(0) == 'R' {
+            match (try db.returning_params(sql, ps.view_of())) {
+                .Ok(rs) => put_rows(rs, mut out),
+                .Err(e) => put_err(e, mut out),
+            }
+        } else {
+            match (try db.query_params(sql, ps.view_of())) {
+                .Ok(rs) => put_rows(rs, mut out),
+                .Err(e) => put_err(e, mut out),
+            }
+        }
+        out.push_byte('\n')
+        i += 1
+    }
+    i
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        let lines: Vec<str> = []
+        std.bytes.each_line(s, mut o) { ln, mut _out =>
+            lines.push((try std.bytes.to_str(ln)).ok() ?? "")
+        }
+        provide { std.sys.SystemFs } {
+            let i: u64 = 0
+            while i < lines.len() {
+                let ln: str = lines[i]
+                if ln.len < 2 { break }
+                let path: str = ln[2..ln.len]
+                match (try session(path, lines, i + 1, mut o)) {
+                    .Ok(n) => { i = n },
+                    .Err(e) => {
+                        put_err(e, mut o)
+                        o.push_str(" OPENFAIL\n")
+                        i += 1
+                        while i < lines.len() && lines[i].len > 0 && lines[i].byte(0) != 'O' {
+                            o.push_str("SKIP\n")
+                            i += 1
+                        }
+                    },
+                }
+            }
+        }
+    }?
+    0
+}

@@ -1,0 +1,8 @@
+Package {
+    name: "pr_np"
+    src: "."
+    entry: "pr_np.main"
+    ffi: Ffi {}
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+    deps: [Dep { name: "http", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }]
+}

@@ -1,0 +1,7 @@
+Package {
+    name: "pr_bits"
+    src: "."
+    entry: "pr_bits.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "uint" }]
+}

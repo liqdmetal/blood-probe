@@ -1,0 +1,1 @@
+for op in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 40 41 42 43 60; do for m in 1 3; do timeout 300 ./mchk $op 32 $m 3000000 5; done;  timeout 300 ./mchk $op 32 2 1500000 7 -20 20;  timeout 300 ./mchk $op 32 2 1500000 7 0.0001 1; done

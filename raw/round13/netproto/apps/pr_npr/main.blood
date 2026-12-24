@@ -1,0 +1,24 @@
+namespace pr_npr
+
+fn go() needs { std.sys.Stdio } fails { http.H2Error, http.BadUrl } {
+    let cw = std.bytes.Bytes.new()
+    let sw = std.bytes.Bytes.new()
+    let client = http.H2Conn.open(.Client, http.H2Config {}, mut cw)
+    let server = http.H2Conn.open(.Server, http.H2Config { initial_stream_window: 8_192 }, mut sw)
+    // The client sends its request at once, before the server's SETTINGS has arrived.
+    let m = http.H2Message.request(.Post, http.Url { scheme: .Http, host: "a", port: 80, target: "/" })?
+    m.body.push_str(std.text.repeat("x", 10_000))
+    let _ = client.request(move m, mut cw)?
+    let at: u64 = 0
+    match server.receive(cw.view_of(), mut at, mut sw)? {
+        .Some(.Message { message, .. }) => { std.sys.Stdio.eprintln("server got ${message.body.len()} bytes") },
+        _ => { std.sys.Stdio.eprintln("no message") },
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    try { go()? } catch {
+        http.H2Error { stream, code } => { std.sys.Stdio.eprintln("H2Error stream=${stream} code=${code.to_u32()}") },
+        http.BadUrl { .. } => { std.sys.Stdio.eprintln("url") },
+    }
+}

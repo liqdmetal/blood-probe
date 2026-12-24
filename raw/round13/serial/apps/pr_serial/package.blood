@@ -1,0 +1,7 @@
+Package {
+    name: "pr_serial"
+    src: "."
+    entry: "pr_serial.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "yaml" }, Dep { name: "cbor" }, Dep { name: "msgpack" }, Dep { name: "xml" }, Dep { name: "proto" }]
+}

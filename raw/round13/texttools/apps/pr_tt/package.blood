@@ -1,0 +1,13 @@
+Package {
+    name: "pr_tt"
+    src: "."
+    entry: "pr_tt.main"
+    ffi: Ffi {}
+    deps: [
+        Dep { name: "vt" }
+        Dep { name: "ansi" }
+        Dep { name: "mermaid" }
+        Dep { name: "config", caps: [.Env, .Fs] }
+    ]
+    caps: [.Env, .Fs]
+}

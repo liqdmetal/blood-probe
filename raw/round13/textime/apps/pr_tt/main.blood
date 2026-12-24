@@ -1,0 +1,400 @@
+/// Differential probe: `cmd hexarg...` lines -> one result line each. `-` is an empty argument.
+namespace pr_tt
+
+priv fn unhex(h: str) -> Vec<u8> {
+    if h == "-" { return Vec.new<u8>() }
+    std.enc.hex_decode_vec(h) ?? Vec.new<u8>()
+}
+
+priv fn txt(h: str) -> str {
+    let v: Vec<u8> = unhex(h)
+    std.text.from_utf8_slice(v.view_of()) ?? "BADUTF8"
+}
+
+priv fn hx(mut out: std.bytes.Bytes, b: [u8]) {
+    out.push_byte(' ')
+    if b.len == 0 { out.push_byte('-') } else { out.push_str(std.enc.hex_str(b)) }
+}
+
+priv fn bad(mut out: std.bytes.Bytes, at: u64) {
+    out.push_str("ERR ")
+    out.push_u64(at)
+}
+
+priv fn put_url(mut out: std.bytes.Bytes, u: std.url.Url) {
+    out.push_str("OK")
+    hx(mut out, u.text)
+    hx(mut out, u.scheme)
+    hx(mut out, u.username())
+    hx(mut out, u.password())
+    hx(mut out, u.host)
+    if u.port is .Some(p) { out.push_str(" $p") } else { out.push_str(" N") }
+    hx(mut out, u.path)
+    if u.query is .Some(q) { hx(mut out, q) } else { out.push_str(" N") }
+    if u.fragment is .Some(q) { hx(mut out, q) } else { out.push_str(" N") }
+    hx(mut out, u.origin())
+}
+
+priv fn b64a(n: str) -> std.enc.Base64 {
+    if n == "0" { .Standard } else if n == "1" { .StandardNoPad } else if n == "2" { .Url } else { .UrlNoPad }
+}
+priv fn b32a(n: str) -> std.enc.Base32 {
+    if n == "0" { .Standard } else if n == "1" { .StandardNoPad } else if n == "2" { .Hex } else { .HexNoPad }
+}
+priv fn pset(n: str) -> std.enc.PercentSet {
+    if n == "0" { .Component } else if n == "1" { .Path } else if n == "2" { .Query } else { .Form }
+}
+priv fn num(s: str) -> i64 { std.text.parse_i64(s) ?? 0 }
+priv fn un(s: str) -> u64 { std.text.parse_u64(s) ?? 0 }
+
+priv fn units(b: [u8]) -> Vec<u16> {
+    let v: Vec<u16> = []
+    let i: u64 = 0
+    while i + 1 < b.len {
+        v.push(b[i].to_u16() * 256 + b[i + 1].to_u16())
+        i += 2
+    }
+    v
+}
+priv fn put_units(mut out: std.bytes.Bytes, v: [u16]) {
+    let b: Vec<u8> = []
+    for x in v {
+        b.push((x >> 8).to_u8())
+        b.push((x & 255).to_u8())
+    }
+    hx(mut out, b.view_of())
+}
+priv fn mk_date(y: str, m: str, d: str) -> std.time.Date fails { std.Malformed } {
+    let mm: u64 = un(m)
+    let dd: u64 = un(d)
+    if mm < 1 || mm > 12 || dd < 1 || dd > 31 { fail std.Malformed { at: 99 } }
+    std.time.date(num(y).to_i32(), std.time.Month(mm.to_u8()), std.time.Day(dd.to_u8()))?
+}
+
+priv fn run(a: Vec<str>, mut out: std.bytes.Bytes) {
+    let c: str = a[0]
+    if c == "url" {
+        match (try std.url.parse(txt(a[1]))) {
+            .Ok(u) => put_url(mut out, u),
+            .Err(e) => bad(mut out, e.at),
+        }
+    } else if c == "urlr" {
+        match (try std.url.resolve(txt(a[1]), txt(a[2]))) {
+            .Ok(u) => put_url(mut out, u),
+            .Err(e) => bad(mut out, e.at),
+        }
+    } else if c == "view" {
+        let s: str = txt(a[1])
+        match (try std.url.parse_view(s)) {
+            .Ok(u) => {
+                out.push_str("OK")
+                hx(mut out, u.scheme)
+                hx(mut out, u.userinfo)
+                hx(mut out, u.host)
+                if u.port is .Some(p) { out.push_str(" $p") } else { out.push_str(" N") }
+                hx(mut out, u.path)
+                if u.query is .Some(q) { hx(mut out, q) } else { out.push_str(" N") }
+                if u.fragment is .Some(q) { hx(mut out, q) } else { out.push_str(" N") }
+            },
+            .Err(e) => bad(mut out, e.at),
+        }
+    } else if c == "asc" || c == "asc0" || c == "asc3" || c == "uni" || c == "uni0" || c == "penc" || c == "pdec" {
+        let s: str = txt(a[1])
+        let loose: std.url.IdnaOptions = std.url.IdnaOptions { verify_dns_length: false, use_std3_ascii_rules: false, check_hyphens: false }
+        let std3: std.url.IdnaOptions = std.url.IdnaOptions { verify_dns_length: true, use_std3_ascii_rules: true, check_hyphens: true }
+        let r: str = try {
+            if c == "asc" { std.url.domain_to_ascii(s)? }
+            else if c == "asc0" { std.url.domain_to_ascii_with(s, loose)? }
+            else if c == "asc3" { std.url.domain_to_ascii_with(s, std3)? }
+            else if c == "uni" { std.url.domain_to_unicode(s)? }
+            else if c == "uni0" { std.url.domain_to_unicode_with(s, loose)? }
+            else if c == "penc" { std.url.punycode_encode(s)? }
+            else { std.url.punycode_decode(s)? }
+        } catch {
+            std.Malformed { at } => "ERR"
+        }
+        hx(mut out, r)
+    } else if c == "params" {
+        let q: str = txt(a[1])
+        let at: u64 = 0
+        let go: bool = true
+        out.push_str("P")
+        while go {
+            let p: Option<std.url.Param> = try { .Some(std.url.next_param(q, mut at)?) } catch {
+                std.NotFound { .. } => { go = false; .None },
+                std.Malformed { at: w } => { go = false; out.push_str(" ERR $w"); .None },
+            }
+            if p is .Some(x) {
+                hx(mut out, x.key)
+                hx(mut out, x.value)
+            }
+        }
+    } else if c == "uenc" {
+        let s: str = txt(a[1])
+        let x: str = ""
+        std.url.encode_component(mut x, s)
+        hx(mut out, x)
+        let y: str = ""
+        std.url.encode_form(mut y, s)
+        hx(mut out, y)
+    } else if c == "udec" {
+        let s: str = txt(a[1])
+        let x: str = ""
+        match (try std.url.decode_component(s, mut x)) {
+            .Ok(_) => hx(mut out, x),
+            .Err(e) => out.push_str(" E${e.at}"),
+        }
+        let y: str = ""
+        match (try std.url.decode_segment(s, mut y)) {
+            .Ok(_) => hx(mut out, y),
+            .Err(e) => out.push_str(" E${e.at}"),
+        }
+    } else if c == "gr" {
+        let s: str = txt(a[1])
+        let at: u64 = 0
+        out.push_str("F")
+        while at < s.len {
+            at = std.text.next_grapheme(s, at)
+            out.push_str(" $at")
+        }
+        out.push_str(" B")
+        at = s.len
+        while at > 0 {
+            at = std.text.prev_grapheme(s, at)
+            out.push_str(" $at")
+        }
+        out.push_str(" C ${std.text.grapheme_count(s)} W ${std.text.str_width(s)}")
+    } else if c == "grb" {
+        let v: Vec<u8> = unhex(a[1])
+        let s: [u8] = v.view_of()
+        let at: u64 = 0
+        out.push_str("F")
+        while at < s.len {
+            at = std.text.next_grapheme_bytes(s, at)
+            out.push_str(" $at")
+        }
+        out.push_str(" B")
+        at = s.len
+        while at > 0 {
+            at = std.text.prev_grapheme_bytes(s, at)
+            out.push_str(" $at")
+        }
+    } else if c == "case" {
+        let s: str = txt(a[1])
+        hx(mut out, std.text.lower(s))
+        hx(mut out, std.text.upper(s))
+        let f: str = ""
+        for ch in s.chars() { std.text.push_char(mut f, std.text.fold_char(ch)) }
+        hx(mut out, f)
+    } else if c == "props" {
+        // from..to: per scalar width, ws, alpha, alnum, lower, upper, fold
+        let i: u64 = un(a[1])
+        let e: u64 = un(a[2])
+        while i < e {
+            if i < 0xD800 || i > 0xDFFF {
+                let ch: std.text.Char = std.text.Char(i.to_u32())
+                let w: u64 = std.text.char_width(ch)
+                let ws: u8 = if std.text.is_whitespace(ch) { 1 } else { 0 }
+                let al: u8 = if std.text.is_alphabetic(ch) { 1 } else { 0 }
+                let an: u8 = if std.text.is_alphanumeric(ch) { 1 } else { 0 }
+                let lo: u32 = std.text.lower_char(ch)
+                let up: u32 = std.text.upper_char(ch)
+                let fo: u32 = std.text.fold_char(ch)
+                out.push_str("$i,$w,$ws,$al,$an,$lo,$up,$fo;")
+            }
+            i += 1
+        }
+    } else if c == "eqf" {
+        let x: str = txt(a[1])
+        let y: str = txt(a[2])
+        let e: bool = std.text.eq_fold(x, y)
+        let o: Option<u64> = try { .Some(std.text.find_fold_from(x, y, 0)?) } catch { std.NotFound { .. } => .None }
+        out.push_str("$e")
+        if o is .Some(p) { out.push_str(" $p") } else { out.push_str(" N") }
+    } else if c == "u8" {
+        let v: Vec<u8> = unhex(a[1])
+        let s: str = std.text.from_utf8_lossy(v.view_of())
+        hx(mut out, s)
+        put_units(mut out, std.utf16.utf8_to_utf16(s).view_of())
+        match (try std.utf16.wtf8_to_utf16(v.view_of())) {
+            .Ok(w) => put_units(mut out, w.view_of()),
+            .Err(e) => out.push_str(" E${e.at}"),
+        }
+    } else if c == "u16" {
+        let v: Vec<u16> = units(unhex(a[1]).view_of())
+        match (try std.utf16.utf16_to_utf8_strict(v.view_of())) {
+            .Ok(w) => hx(mut out, w),
+            .Err(e) => out.push_str(" E${e.at}"),
+        }
+        hx(mut out, std.utf16.utf16_to_utf8_lossy(v.view_of()))
+        hx(mut out, std.utf16.utf16_to_wtf8(v.view_of()).view_of())
+        let k: u64 = un(a[2])
+        let acc: Vec<u8> = []
+        std.utf16.utf16_to_wtf8_into(v.view_of()[0..k], mut acc)
+        std.utf16.utf16_to_wtf8_into(v.view_of()[k..v.len()], mut acc)
+        hx(mut out, acc.view_of())
+    } else if c == "benc" {
+        let v: Vec<u8> = unhex(a[1])
+        for k in ["0", "1", "2", "3"] { hx(mut out, std.enc.base64_str(v.view_of(), b64a(k))) }
+        for k in ["0", "1", "2", "3"] { hx(mut out, std.enc.base32_str(v.view_of(), b32a(k))) }
+        hx(mut out, std.enc.hex_str_in(v.view_of(), .Upper))
+        for k in ["0", "1", "2", "3"] {
+            let s: str = ""
+            std.enc.push_percent_bytes(mut s, v.view_of(), pset(k))
+            hx(mut out, s)
+        }
+        // appending variant after a prefix
+        let p: str = "ab"
+        std.enc.push_base64(mut p, v.view_of(), v.len(), .Standard)
+        std.enc.push_base32(mut p, v.view_of(), v.len(), .Hex)
+        std.enc.push_hex(mut p, v.view_of(), v.len())
+        hx(mut out, p)
+    } else if c == "b64d" {
+        let v: Vec<u8> = unhex(a[2])
+        match (try std.enc.base64_decode_vec(v.view_of(), b64a(a[1]))) {
+            .Ok(w) => hx(mut out, w.view_of()),
+            .Err(e) => out.push_str(" E${e.at}"),
+        }
+        match (try std.enc.base64_decode_vec_with(v.view_of(), b64a(a[1]), .Lenient)) {
+            .Ok(w) => hx(mut out, w.view_of()),
+            .Err(e) => out.push_str(" E${e.at}"),
+        }
+    } else if c == "b32d" {
+        let v: Vec<u8> = unhex(a[2])
+        match (try std.enc.base32_decode_vec(v.view_of(), b32a(a[1]))) {
+            .Ok(w) => hx(mut out, w.view_of()),
+            .Err(e) => out.push_str(" E${e.at}"),
+        }
+    } else if c == "hexd" {
+        match (try std.enc.hex_decode_vec(txt(a[1]))) {
+            .Ok(w) => hx(mut out, w.view_of()),
+            .Err(e) => out.push_str(" E${e.at}"),
+        }
+    } else if c == "pctd" {
+        let v: Vec<u8> = unhex(a[1])
+        match (try std.enc.percent_decode_bytes(v.view_of())) {
+            .Ok(w) => hx(mut out, w.view_of()),
+            .Err(e) => out.push_str(" E${e.at}"),
+        }
+        match (try std.enc.percent_decode_form_bytes(v.view_of())) {
+            .Ok(w) => hx(mut out, w.view_of()),
+            .Err(e) => out.push_str(" E${e.at}"),
+        }
+        let s: str = std.text.from_utf8_slice(v.view_of()) ?? "BADUTF8"
+        let t: str = "q"
+        match (try std.enc.push_percent_decode(mut t, s)) {
+            .Ok(_) => hx(mut out, t),
+            .Err(e) => out.push_str(" E${e.at}"),
+        }
+        let l: str = "q"
+        std.enc.push_percent_decode_form_lossy(mut l, s)
+        hx(mut out, l)
+    } else if c == "ts" {
+        let t: std.time.Timestamp = std.time.Timestamp { ns: num(a[1]) }
+        let o: i64 = num(a[2])
+        out.push_str("${std.time.format_rfc3339(t)} ${std.time.utc(t)} ${std.time.at_offset(t, o)}")
+        let dt: std.time.DateTime = std.time.at_offset(t, o)
+        hx(mut out, std.time.format_civil(dt, txt(a[3])))
+    } else if c == "rfc" {
+        match (try std.time.parse_rfc3339(txt(a[1]))) {
+            .Ok(t) => out.push_str("OK ${t.ns}"),
+            .Err(e) => bad(mut out, e.at),
+        }
+        match (try std.time.parse_date(txt(a[1]))) {
+            .Ok(t) => out.push_str(" OK $t"),
+            .Err(e) => { out.push_byte(' '); bad(mut out, e.at) },
+        }
+    } else if c == "date" {
+        match (try mk_date(a[1], a[2], a[3])) {
+            .Ok(d) => {
+                let n: i64 = num(a[4])
+                let k: i64 = std.time.days_from_civil(d)
+                out.push_str("OK $d $k ${std.time.weekday_short(std.time.weekday(d))} ")
+                out.push_str("${std.time.civil_from_days(k)} ")
+                if std.time.add_days_checked(d, n) is .Some(x) { out.push_str("$x ") } else { out.push_str("N ") }
+                if std.time.add_months_checked(d, n) is .Some(x) { out.push_str("$x") } else { out.push_str("N") }
+                hx(mut out, std.time.format_civil(std.time.DateTime { date: d, time: std.time.TimeOfDay { hour: std.time.Hour(1), minute: std.time.Minute(2), second: std.time.Second(3), nano: std.time.Nano(4) } }, "%Y|%y|%m|%d|%e|%a|%A|%b|%B|%F|%T|%N|%%|%q|é%é"))
+            },
+            .Err(_) => out.push_str("ERR"),
+        }
+    } else if c == "uuid" {
+        match (try std.Uuid.parse(txt(a[1]))) {
+            .Ok(u) => out.push_str("OK ${u.text()} ${u.version()} ${u.after().text()}"),
+            .Err(e) => bad(mut out, e.at),
+        }
+    } else if c == "u7" {
+        let u: std.Uuid = std.Uuid.v7_from(un(a[1]), un(a[2]), un(a[3]))
+        out.push_str("${u.text()} ${u.version()}")
+    } else if c == "misc" {
+        let s: str = txt(a[1])
+        let n: str = txt(a[2])
+        for k in ["0", "1", "2", "3", "5"] {
+            if std.text.damerau_levenshtein(s, n, un(k)) is .Some(d) { out.push_str(" $d") } else { out.push_str(" N") }
+        }
+        out.push_str(match std.text.cmp(s, n) { .Less => " <", .Equal => " =", .Greater => " >" })
+        let p: str = "z"
+        std.text.push_pad_start(mut p, s, 7, std.text.Char(233))
+        std.text.push_pad_end(mut p, n, 9, std.text.Char(45))
+        hx(mut out, p)
+        let q: str = ""
+        std.text.push_quoted(mut q, s)
+        hx(mut out, q)
+        hx(mut out, std.text.from_windows_1252(s))
+        let u: Option<u64> = try { .Some(std.text.parse_u64(n)?) } catch { std.Malformed { .. } => .None, std.Overflow { .. } => .None }
+        let v: Option<i64> = try { .Some(std.text.parse_i64(n)?) } catch { std.Malformed { .. } => .None, std.Overflow { .. } => .None }
+        if u is .Some(x) { out.push_str(" $x") } else { out.push_str(" N") }
+        if v is .Some(x) { out.push_str(" $x") } else { out.push_str(" N") }
+        hx(mut out, std.text.repeat(s, 3))
+        let cw: str = "${std.text.contains(s, n)},${std.text.starts_with(s, n)},${std.text.ends_with(s, n)},${s.char_count()},${std.text.eq_ignore_ascii_case(s, n)}"
+        out.push_str(" $cw")
+    } else if c == "path" {
+        let w: std.path.PathFlavor = if a[1] == "w" { .Windows } else { .Posix }
+        let p: str = txt(a[2])
+        let q: str = txt(a[3])
+        hx(mut out, std.path.normalize_in(w, p))
+        hx(mut out, std.path.join_in(w, p, q))
+        hx(mut out, std.path.relative_in(w, p, q))
+        hx(mut out, std.path.parent_in(w, p) ?? "NONE")
+        hx(mut out, std.path.file_name_in(w, p) ?? "NONE")
+        hx(mut out, std.path.extension_in(w, p) ?? "NONE")
+        hx(mut out, std.path.with_extension_in(w, p, "xy") ?? "NONE")
+        out.push_str(if std.path.is_abs_in(w, p) { " 1" } else { " 0" })
+        out.push_str(if std.path.is_under_in(w, p, q) { " 1" } else { " 0" })
+    } else if c == "txt" {
+        let s: str = txt(a[1])
+        let n: str = txt(a[2])
+        let r: str = txt(a[3])
+        out.push_str("${std.text.find(s, n) ?? 999999} ${std.text.rfind(s, n) ?? 999999} ${std.text.count(s, n)}")
+        hx(mut out, std.text.replace(s, n, r))
+        out.push_str(" S")
+        if n.len > 0 {
+            for x in std.text.split(s, n) { hx(mut out, x) }
+            out.push_str(" M")
+            for x in std.text.splitn(s, n, 3) { hx(mut out, x) }
+        }
+        out.push_str(" L")
+        for x in std.text.lines(s) { hx(mut out, x) }
+        out.push_str(" V")
+        for x in std.text.lines_views(s) { hx(mut out, x) }
+        out.push_str(" W")
+        for x in std.text.split_whitespace(s) { hx(mut out, x) }
+        out.push_str(" T")
+        hx(mut out, std.text.trim(s))
+        hx(mut out, std.text.trim_matches(s, n))
+        if std.text.damerau_levenshtein(s, n, 1000) is .Some(d) { out.push_str(" $d") } else { out.push_str(" N") }
+    } else {
+        out.push_str("?")
+    }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        std.bytes.each_line(s, mut o) { ln, mut out =>
+            let l: str = std.text.from_utf8_slice(ln) ?? ""
+            let a: Vec<str> = std.text.split(l, " ")
+            if l.len > 0 { run(a, mut out) }
+            out.push_byte('\n')
+        }
+    }?
+    0
+}

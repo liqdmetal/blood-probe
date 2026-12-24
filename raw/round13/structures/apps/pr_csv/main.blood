@@ -1,0 +1,253 @@
+/// Probe: csv ops.
+namespace pr_csv
+
+fn hexv(c: u8) -> u8 { if c <= '9' { c - '0' } else { c - 'a' + 10 } }
+
+fn unhex(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        out.push(hexv(s.byte(i)) * 16 + hexv(s.byte(i + 1)))
+        i += 2
+    }
+    out
+}
+
+fn put_hex(mut o: std.bytes.Bytes, b: [u8]) {
+    let d = "0123456789abcdef"
+    for x in b {
+        o.push_byte(d.byte((x >> 4).to_u64()))
+        o.push_byte(d.byte((x & 15).to_u64()))
+    }
+}
+
+fn put_b(mut o: std.bytes.Bytes, b: bool) { o.push_str(if b { "1" } else { "0" }) }
+
+fn num(s: str) -> u64 { (std.num.parse_u64(s) catch { _ => 0u64 }) }
+
+fn o32(mut o: std.bytes.Bytes, x: Option<u32>) {
+    match x {
+        .Some(v) => o.push_u64(v.to_u64()),
+        .None => o.push_str("-"),
+    }
+}
+
+fn o64(mut o: std.bytes.Bytes, x: Option<u64>) {
+    match x {
+        .Some(v) => o.push_u64(v),
+        .None => o.push_str("-"),
+    }
+}
+
+@overflow(wrap)
+fn mixsum(xs: [u64]) -> u64 {
+    let s: u64 = 0
+    let i: u64 = 0
+    for x in xs {
+        i = i + 1
+        s = s + (x + 1) * i
+    }
+    s
+}
+
+fn pe(mut o: std.bytes.Bytes, e: csv.Error) {
+    match e {
+        .UnclosedQuote { line, offset } => o.push_str("E:unclosed:$line:$offset"),
+        .BareQuote { line, offset } => o.push_str("E:bare:$line:$offset"),
+        .TrailingAfterQuote { line, offset } => o.push_str("E:trail:$line:$offset"),
+        .FieldTooLarge { line, offset } => o.push_str("E:large:$line:$offset"),
+        .TooManyFields { line, offset } => o.push_str("E:many:$line:$offset"),
+    }
+}
+
+fn prec(mut o: std.bytes.Bytes, r: csv.OwnedRecord) {
+    for i in 0..r.len() {
+        put_hex(mut o, r.field(i))
+        o.push_byte(',')
+    }
+    o.push_byte(';')
+}
+
+struct Snk { pub o: std.bytes.Bytes }
+
+impl csv.FieldSink for Snk {
+    fn unescape(s: Self) -> bool { true }
+    fn on_field(mut s: Self, field: [u8], opts: csv.Options, span: csv.FieldSpan) {
+        put_hex(mut s.o, field)
+        s.o.push_byte(',')
+    }
+    fn on_row(mut s: Self, row: csv.Row) { s.o.push_byte(';') }
+}
+
+fn go(s: [u8], mut o: std.bytes.Bytes) {
+        let text = (std.text.from_utf8_slice(s) catch { _ => "" })
+        for ln in text.lines() {
+            let t = ln.split(" ")
+            let opts = csv.Options {
+                delimiter: num(t[0]).to_u8(),
+                quote: num(t[1]).to_u8(),
+                strict_quotes: t[2] == "1",
+                max_field_bytes: num(t[3]),
+                max_fields_per_row: num(t[4]),
+                track_lines: t[5] == "1",
+            }
+            let doc = unhex(t[6])
+            // 1: cursor records
+            let cur = csv.Cursor.new(0, 1)
+            let rec = csv.OwnedRecord.new()
+            let w = std.bytes.Bytes.new()
+            let going = true
+            while going {
+                match (try cur.next_record(doc, opts, mut rec)) {
+                    .Ok(r) => match r {
+                        .Some(row) => {
+                            prec(mut o, rec)
+                            csv.write_record(mut w, rec, opts)
+                        },
+                        .None => going = false,
+                    },
+                    .Err(e) => {
+                        pe(mut o, e)
+                        going = false
+                    },
+                }
+            }
+            o.push_byte(' ')
+            put_hex(mut o, w)
+            o.push_byte(' ')
+            // 2: spans + write_row
+            let c2 = csv.Cursor.new(0, 1)
+            let spans: Vec<csv.FieldSpan> = []
+            let w2 = std.bytes.Bytes.new()
+            going = true
+            while going {
+                match (try c2.next_row(doc, opts, mut spans)) {
+                    .Ok(r) => match r {
+                        .Some(row) => {
+                            csv.write_row(mut w2, doc, spans, opts)
+                            for sp in spans {
+                                let u = std.bytes.Bytes.new()
+                                if sp.quoting == .Escaped {
+                                    csv.unescape_into(doc, opts, sp.start, sp.end, mut u)
+                                } else {
+                                    u.push_bytes(sp.slice(doc))
+                                }
+                                put_hex(mut o, u)
+                                o.push_byte(',')
+                            }
+                            o.push_byte(';')
+                        },
+                        .None => going = false,
+                    },
+                    .Err(e) => {
+                        pe(mut o, e)
+                        going = false
+                    },
+                }
+            }
+            o.push_byte(' ')
+            put_hex(mut o, w2)
+            o.push_byte(' ')
+            // 3: stream reader over chunks
+            let sr = csv.StreamReader.new(opts)
+            let pos: u64 = 0
+            let ci: u64 = 7
+            let dead = false
+            while !dead && pos <= doc.len() {
+                if pos < doc.len() {
+                    let n = num(t[7 + (ci % (t.len() - 7))])
+                    ci += 1
+                    let e = if pos + n > doc.len() { doc.len() } else { pos + n }
+                    sr.feed(doc[pos..e])
+                    pos = e
+                } else {
+                    sr.finish()
+                    pos = pos + 1
+                }
+                let more = true
+                while more {
+                    match (try sr.next_record(mut rec)) {
+                        .Ok(st) => match st {
+                            .Row { .. } => prec(mut o, rec),
+                            _ => more = false,
+                        },
+                        .Err(e) => {
+                            pe(mut o, e)
+                            more = false
+                            dead = true
+                        },
+                    }
+                }
+            }
+            o.push_byte(' ')
+            // 4: feed_sink
+            let sk = Snk { o: std.bytes.Bytes.new() }
+            let s2 = csv.StreamReader.new(opts)
+            pos = 0
+            dead = false
+            while !dead && pos < doc.len() {
+                let n = num(t[7 + (ci % (t.len() - 7))])
+                ci += 1
+                let e = if pos + n > doc.len() { doc.len() } else { pos + n }
+                match (try s2.feed_sink(doc[pos..e], mut sk)) {
+                    .Ok(_) => {},
+                    .Err(x) => {
+                        pe(mut sk.o, x)
+                        dead = true
+                    },
+                }
+                pos = e
+            }
+            if !dead {
+                match (try s2.finish_sink(mut sk)) {
+                    .Ok(_) => {},
+                    .Err(x) => pe(mut sk.o, x),
+                }
+            }
+            o.push_bytes(sk.o)
+            o.push_byte(' ')
+            // 5: whole scan
+            let k5 = Snk { o: std.bytes.Bytes.new() }
+            match (try csv.scan_all(doc, opts, mut k5)) {
+                .Ok(st) => k5.o.push_str("#${st.rows}:${st.fields}:${st.line}"),
+                .Err(x) => pe(mut k5.o, x),
+            }
+            o.push_bytes(k5.o)
+            o.push_byte(' ')
+            // 6: counts
+            match (try csv.count_rows(doc, opts)) {
+                .Ok(n) => o.push_u64(n),
+                .Err(x) => pe(mut o, x),
+            }
+            o.push_byte(' ')
+            let s3 = csv.StreamReader.new(opts)
+            let tot: u64 = 0
+            pos = 0
+            dead = false
+            while !dead && pos < doc.len() {
+                let n = num(t[7 + (ci % (t.len() - 7))])
+                ci += 1
+                let e = if pos + n > doc.len() { doc.len() } else { pos + n }
+                match (try s3.feed_count(doc[pos..e])) {
+                    .Ok(k) => tot += k,
+                    .Err(x) => {
+                        pe(mut o, x)
+                        dead = true
+                    },
+                }
+                pos = e
+            }
+            if !dead {
+                match (try s3.finish_count()) {
+                    .Ok(k) => o.push_u64(tot + k),
+                    .Err(x) => pe(mut o, x),
+                }
+            }
+            o.push_byte('\n')
+        }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o => go(s, mut o) }?
+    0
+}

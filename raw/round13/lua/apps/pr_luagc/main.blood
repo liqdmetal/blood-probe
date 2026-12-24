@@ -1,0 +1,65 @@
+/// Probe 2: stdin = repeated `<len> <reps>\n<src>`; src split on 0x01 runs piecewise in one VM with collect.
+namespace pr_luagc
+
+priv fn emit(mut o: std.bytes.Bytes, r: Result<lua.Value, lua.Error>) {
+    match r {
+        .Ok(_) => o.push_str("@OK\n"),
+        .Err(e) => {
+            o.push_str("@ERR ")
+            o.push_str("${e.kind}")
+            o.push_str(" ")
+            o.push_str(e.message)
+            o.push_str("\n")
+        },
+    }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        let i: u64 = 0
+        while i < s.len() {
+            let len: u64 = 0
+            while s[i] != ' ' {
+                len = len * 10 + (s[i] - '0').to_u64()
+                i += 1
+            }
+            i += 1
+            let reps: u64 = 0
+            while s[i] != '\n' {
+                reps = reps * 10 + (s[i] - '0').to_u64()
+                i += 1
+            }
+            i += 1
+            let src: [u8] = s[i..(i + len)]
+            i += len
+            match (try lua.Vm.with_limits(lua.Limits { max_steps: 10000000, max_mem_bytes: 4000000 })) {
+                .Ok(vm0) => {
+                    let vm: lua.Vm = vm0
+                    for rep in 0..reps {
+                        let out: std.bytes.Bytes = std.bytes.Bytes.new()
+                        let a: u64 = 0
+                        while a < src.len() {
+                            let b: u64 = a
+                            while b < src.len() && src[b] != 1 { b += 1 }
+                            let r: Result<lua.Value, lua.Error> = try vm.eval(src[a..b])
+                            for ln in vm.take_output() {
+                                out.push_str(ln)
+                                out.push_byte('\n')
+                            }
+                            emit(mut out, r)
+                            vm.collect()
+                            a = b + 1
+                        }
+                        if rep == 0 || rep + 1 == reps {
+                            o.push_str("@@REP\n")
+                            o.push_bytes(out)
+                        }
+                    }
+                },
+                .Err(_) => o.push_str("@NOVM\n"),
+            }
+            o.push_str("@@END\n")
+        }
+    }?
+    0
+}

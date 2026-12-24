@@ -1,0 +1,7 @@
+Package {
+    name: "pr_media"
+    src: "."
+    entry: "pr_media.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "image" }, Dep { name: "flac" }, Dep { name: "pdf" }, Dep { name: "svg" }, Dep { name: "color" }]
+}

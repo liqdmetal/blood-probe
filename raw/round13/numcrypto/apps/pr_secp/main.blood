@@ -1,0 +1,42 @@
+/// Probe: hex lines `kind sig pub digest`.
+namespace pr_secp
+
+fn hexd(s: str) -> Vec<u8> { std.enc.hex_decode_vec(s) ?? [] }
+
+fn one(ctx: secp256k1.Context, p: Vec<str>) -> str needs { secp256k1.Native } fails { secp256k1.Error } {
+    let sb = hexd(p[1])
+    let msg = secp256k1.Message.from_bytes(hexd(p[3]))?
+    if p[0] == "r" {
+        let id = secp256k1.RecoveryId.from_u8(sb[0])?
+        let rs = secp256k1.RecoverableSignature.decode_compact(ctx, sb[1..sb.len()], id)?
+        let k = ctx.recover(msg, rs)?
+        return "OK ${std.enc.hex_str(k.to_uncompressed(ctx))} ${std.enc.hex_str(k.to_compressed(ctx))} ${rs.to_signature(ctx).normalized(ctx).was_high_s}"
+    }
+    let k = secp256k1.PublicKey.decode(ctx, hexd(p[2]))?
+    let sig = if p[0] == "d" { secp256k1.Signature.decode_der(ctx, sb)? } else { secp256k1.Signature.decode_compact(ctx, sb)? }
+    let n = sig.normalized(ctx)
+    let a = ctx.verify(msg, sig, k) is .Valid
+    let b = ctx.verify(msg, n.signature, k) is .Valid
+    "OK $a $b ${n.was_high_s} ${std.enc.hex_str(sig.to_der(ctx))} ${std.enc.hex_str(sig.to_compact(ctx))}"
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        provide { secp256k1.Native } {
+            let r = try secp256k1.Context.open()
+            match r {
+                .Ok(ctx) => {
+                    let txt = std.bytes.to_str(s) ?? ""
+                    for ln in txt.lines() {
+                        let p = ln.split(" ")
+                        o.push_str(try { one(ctx, p)? } catch { e => "$e" })
+                        o.push_byte('\n')
+                    }
+                    ctx.close()
+                },
+                .Err(_) => (),
+            }
+        }
+    }?
+    0
+}

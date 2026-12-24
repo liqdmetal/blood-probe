@@ -1,0 +1,7 @@
+Package {
+    name: "pr_comp"
+    src: "."
+    entry: "pr_comp.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "lz4" }, Dep { name: "snappy" }, Dep { name: "brotli" }, Dep { name: "xz" }]
+}

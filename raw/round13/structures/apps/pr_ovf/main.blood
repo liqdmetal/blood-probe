@@ -1,0 +1,76 @@
+/// Repro: full Dijkstra reports DistanceOverflow although every distance is finite.
+namespace pr_ovf
+
+fn msg(e: graph.Error) -> str {
+    match e {
+        .DistanceOverflow => "DistanceOverflow",
+        _ => "other error",
+    }
+}
+
+fn d(r: Result<graph.DistancesU64, graph.Error>, v: graph.NodeId) -> str {
+    match r {
+        .Ok(x) => "${x.distance(v) ?? 0u64}",
+        .Err(e) => msg(e),
+    }
+}
+
+fn f(r: Result<graph.DistancesF64, graph.Error>, v: graph.NodeId) -> str {
+    match r {
+        .Ok(x) => "${x.distance(v) ?? 0.0}",
+        .Err(e) => msg(e),
+    }
+}
+
+fn b(r: Result<graph.ShortestPathsF64, graph.Error>, v: graph.NodeId) -> str {
+    match r {
+        .Ok(x) => "${x.distance(v) ?? 0.0}",
+        .Err(e) => msg(e),
+    }
+}
+
+fn i(r: Result<graph.ShortestPathsI64, graph.Error>, v: graph.NodeId) -> str {
+    match r {
+        .Ok(x) => "${x.distance(v) ?? 0i64}",
+        .Err(e) => msg(e),
+    }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno, graph.Error, sketch.Error } {
+    let g = graph.UnGraph.with_capacity<(), u64>(2, 1)
+    let a = g.add_node(())?
+    let z = g.add_node(())?
+    let _ = g.add_edge(a, z, 9223372036854775808u64)?
+    let h = graph.DiGraph.with_capacity<(), u64>(2, 2)
+    let p = h.add_node(())?
+    let q = h.add_node(())?
+    let _ = h.add_edge(p, q, 5u64)?
+    let _ = h.add_edge(q, p, std.u64.MAX - 5)?
+    let x = graph.UnGraph.with_capacity<(), f64>(2, 1)
+    let x0 = x.add_node(())?
+    let x1 = x.add_node(())?
+    let _ = x.add_edge(x0, x1, 1.0e308)?
+    let y = graph.DiGraph.with_capacity<(), i64>(2, 2)
+    let y0 = y.add_node(())?
+    let y1 = y.add_node(())?
+    let _ = y.add_edge(y0, y1, 5000000000000000000i64)?
+    let _ = y.add_edge(y1, y0, 5000000000000000000i64)?
+    std.os.print("undirected u64 a-z 2^63   dijkstra_distances_u64: ${d(try g.dijkstra_distances_u64(a), z)}\n")?
+    std.os.print("same, CSR                 dijkstra_distances_u64: ${d(try g.to_csr().dijkstra_distances_u64(a), z)}\n")?
+    std.os.print("same                      bidirectional cost:     ${g.bidirectional_dijkstra_cost_u64(a, z)? ?? 0u64}\n")?
+    std.os.print("directed p->q 5, q->p big dijkstra_distances_u64: ${d(try h.dijkstra_distances_u64(p), q)}\n")?
+    std.os.print("undirected f64 1e308      dijkstra_distances_f64: ${f(try x.dijkstra_distances_f64(x0), x1)}\n")?
+    std.os.print("same                      bellman_ford_f64:       ${b(try x.bellman_ford_f64(x0), x1)}\n")?
+    std.os.print("directed i64 5e18 cycle   bellman_ford_i64:       ${i(try y.bellman_ford_i64(y0), y1)}\n")?
+    let m = sketch.Kll.new(8, 1)?
+    let w = sketch.Kll.new(8, 2)?
+    let one = sketch.Kll.new(8, 1)?
+    for j in 0..8 {
+        one.add(j.to_f64())?
+        if j < 4 { m.add(j.to_f64())? } else { w.add(j.to_f64())? }
+    }
+    m.merge(w)?
+    std.os.print("kll k=8 n=8 single stream: retained ${one.retained_count()} rank(0) ${one.rank(0.0, .Inclusive)?} err ${one.normalized_rank_error()}\n")?
+    std.os.print("kll k=8 n=4+4 merged:      retained ${m.retained_count()} rank(0) ${m.rank(0.0, .Inclusive)?} rank(1) ${m.rank(1.0, .Inclusive)?} err ${m.normalized_rank_error()}\n")?
+    0
+}

@@ -1,0 +1,66 @@
+namespace pr_serial
+
+priv fn y_err(e: yaml.Error, mut o: std.bytes.Bytes) {
+    o.push_str("ERR ${e.kind} ${e.line}:${e.col} ${e.msg}")
+}
+
+pub fn y_run(sub: u8, d: [u8], mut o: std.bytes.Bytes) {
+    let opt: yaml.Options = yaml.Options { allow_duplicate_keys: sub != 'd', validate_aliases: sub == 'd' }
+    match (try yaml.parse_all_bytes_with(d, opt)) {
+        .Err(e) => y_err(e, mut o),
+        .Ok(doc) => {
+            match sub {
+                'e' | 'd' => o.push_str(doc.to_events()),
+                'm' => o.push_str(yaml.emit(doc)),
+                'c' => o.push_str(yaml.emit_with(doc, yaml.EmitOptions { indent: 4u8, explicit_start: true, canonical: true })),
+                _ => {
+                    let i: u64 = 0
+                    while i < doc.node_count() {
+                        let id: yaml.NodeId = yaml.NodeId { idx: i.to_u32() }
+                        if doc.kind(id) is .Scalar {
+                            hex(mut o, doc.as_bytes(id))
+                            o.push_str(" ${doc.scalar_style(id)}")
+                            if doc.is_null(id) { o.push_str(" null") }
+                            if doc.as_bool(id) is .Some(b) { o.push_str(" b=${b}") }
+                            if doc.as_i64(id) is .Some(b) { o.push_str(" i=${b}") }
+                            if doc.as_u64(id) is .Some(b) { o.push_str(" u=${b}") }
+                            if doc.as_f64(id) is .Some(b) { o.push_str(" f=${b.to_bits()}") }
+                            o.push_byte('\n')
+                        }
+                        i += 1
+                    }
+                },
+            }
+        },
+    }
+}
+
+/// `n = indent * 10 + flags`.
+pub fn y_emit(n: u64, d: [u8], mut o: std.bytes.Bytes) {
+    match (try yaml.parse_all_bytes(d)) {
+        .Err(e) => y_err(e, mut o),
+        .Ok(doc) => o.push_str(yaml.emit_with(doc, yaml.EmitOptions { indent: (n / 10).to_u8(), explicit_start: n % 2 == 1, canonical: false })),
+    }
+}
+
+pub fn y_res(d: [u8], mut o: std.bytes.Bytes) {
+    match (try yaml.parse_all_bytes(d)) {
+        .Err(e) => y_err(e, mut o),
+        .Ok(doc) => {
+            let i: u64 = 0
+            while i < doc.node_count() {
+                let id: yaml.NodeId = yaml.NodeId { idx: i.to_u32() }
+                o.push_str("${doc.kind(id)} ")
+                if doc.anchor(id) is .Some(a) { o.push_bytes(a) }
+                o.push_byte(' ')
+                if doc.alias_name(id) is .Some(a) { o.push_bytes(a) }
+                o.push_byte(' ')
+                if doc.kind(id) is .Alias {
+                    if doc.resolve(id) is .Some(r) { o.push_str("${r.idx}") } else { o.push_str("N") }
+                }
+                o.push_byte('\n')
+                i += 1
+            }
+        },
+    }
+}

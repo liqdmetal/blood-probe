@@ -1,0 +1,53 @@
+namespace pr_serial
+
+@derive(std.Json, std.Eq, std.Show)
+pub enum TKind { Red, Green, Pair { x: i32, y: Option<str> } }
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct TSub { pub id: u8, pub name: str = "dflt", pub kids: Vec<TSub> = [] }
+
+@derive(std.Json, std.Show)
+pub struct TRec {
+    pub a: i32
+    pub b: str
+    pub c: Vec<f64>
+    pub d: Option<bool>
+    pub e: Map<str, i64>
+    pub f: Option<TSub>
+    pub g: Vec<TKind>
+    pub h: i64 = 7
+    pub i: u16 = 3
+    pub j: f32 = 1.5
+    pub k: i8 = 1
+}
+
+pub fn t_run(d: [u8], mut o: std.bytes.Bytes) {
+    match (try std.json.decode_bytes<TRec>(d)) {
+        .Err(e) => o.push_str("ERR ${e.at} ${e.expected} ${e.field}"),
+        .Ok(v) => {
+            o.push_str(std.json.encode(v))
+            o.push_byte('\n')
+            o.push_str(std.json.encode_pretty(v))
+        },
+    }
+    o.push_byte(1u8)
+    match (try std.json.Cursor.new(d).decode<TRec>()) {
+        .Err(_) => o.push_str("ERR"),
+        .Ok(v) => o.push_str(std.json.encode(v)),
+    }
+    o.push_byte(1u8)
+    let p: std.json.Pull = std.json.Pull.new(d)
+    match (try p.decode<TRec>()) {
+        .Err(_) => o.push_str("ERR"),
+        .Ok(v) => o.push_str(std.json.encode(v)),
+    }
+    o.push_byte(1u8)
+    if (try std.json.Doc.parse_bytes(d)) is .Ok(doc) {
+        match (try doc.decode<TRec>()) {
+            .Err(_) => o.push_str("ERR"),
+            .Ok(v) => o.push_str(std.json.encode(v)),
+        }
+    } else {
+        o.push_str("ERR")
+    }
+}

@@ -1,0 +1,7 @@
+Package {
+    name: "pr_secp"
+    src: "."
+    entry: "pr_secp.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "secp256k1", allow_ffi: true }]
+}

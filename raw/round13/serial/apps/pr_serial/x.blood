@@ -1,0 +1,60 @@
+namespace pr_serial
+
+priv fn x_scan(d: [u8], n: u64, mut o: std.bytes.Bytes) fails { xml.Error } {
+    let s: xml.Scanner = xml.Scanner.new()
+    let at: u64 = 0
+    loop {
+        match s.next()? {
+            .Token { token } => {
+                let b: [u8] = s.buffer()
+                o.push_str("${token.kind} ")
+                hex(mut o, token.qualified(b))
+                match token.kind {
+                    .StartTag | .EmptyTag => {
+                        let a: xml.Attributes = token.attrs(b)
+                        while a.next(b) is .Some(x) {
+                            o.push_byte(' ')
+                            hex(mut o, x.qualified(b))
+                            o.push_byte('=')
+                            hex(mut o, std.bytes.of_str(x.value(b)).view_of())
+                        }
+                    },
+                    .Text => {
+                        o.push_byte(' ')
+                        hex(mut o, std.bytes.of_str(xml.decode(token.content(b))).view_of())
+                    },
+                    _ => {
+                        o.push_byte(' ')
+                        hex(mut o, token.content(b))
+                    },
+                }
+                o.push_byte('\n')
+            },
+            .Eof => return,
+            .NeedMore => {
+                if at >= d.len {
+                    s.finish()
+                } else {
+                    let e: u64 = if at + n > d.len { d.len } else { at + n }
+                    s.push(d[at..e])
+                    at = e
+                }
+            },
+        }
+    }
+}
+
+pub fn x_run(sub: u8, n: u64, d: [u8], mut o: std.bytes.Bytes) {
+    match sub {
+        's' => {
+            if (try x_scan(d, n, mut o)) is .Err(e) { o.push_str("ERR ${e}") }
+        },
+        'd' => o.push_str(xml.decode(d)),
+        _ => {
+            let r: Result<str, std.Malformed> = try std.text.from_utf8_slice(d)
+            if r is .Ok(s) {
+                if sub == 't' { xml.escape_text(mut o, s) } else { xml.escape_attr(mut o, s) }
+            }
+        },
+    }
+}

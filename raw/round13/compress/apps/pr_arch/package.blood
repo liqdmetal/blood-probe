@@ -1,0 +1,7 @@
+Package {
+    name: "pr_arch"
+    src: "."
+    entry: "pr_arch.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "zip" }, Dep { name: "tar" }]
+}

@@ -1,0 +1,238 @@
+/// Probe: fuzzy, merkle, gguf.
+namespace pr_misc
+
+fn hexv(c: u8) -> u8 { if c <= '9' { c - '0' } else { c - 'a' + 10 } }
+
+fn unhex(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        out.push(hexv(s.byte(i)) * 16 + hexv(s.byte(i + 1)))
+        i += 2
+    }
+    out
+}
+
+fn put_hex(mut o: std.bytes.Bytes, b: [u8]) {
+    let d = "0123456789abcdef"
+    for x in b {
+        o.push_byte(d.byte((x >> 4).to_u64()))
+        o.push_byte(d.byte((x & 15).to_u64()))
+    }
+}
+
+fn put_b(mut o: std.bytes.Bytes, b: bool) { o.push_str(if b { "1" } else { "0" }) }
+
+fn num(s: str) -> u64 { (std.num.parse_u64(s) catch { _ => 0u64 }) }
+
+fn o32(mut o: std.bytes.Bytes, x: Option<u32>) {
+    match x {
+        .Some(v) => o.push_u64(v.to_u64()),
+        .None => o.push_str("-"),
+    }
+}
+
+fn o64(mut o: std.bytes.Bytes, x: Option<u64>) {
+    match x {
+        .Some(v) => o.push_u64(v),
+        .None => o.push_str("-"),
+    }
+}
+
+@overflow(wrap)
+fn mixsum(xs: [u64]) -> u64 {
+    let s: u64 = 0
+    let i: u64 = 0
+    for x in xs {
+        i = i + 1
+        s = s + (x + 1) * i
+    }
+    s
+}
+
+
+fn cm(k: str) -> fuzzy.CaseMode { if k == "i" { .Insensitive } else if k == "c" { .Sensitive } else { .Smart } }
+
+fn qm(k: str) -> fuzzy.QueryMode { if k == "x" { .Exact } else { .Fuzzy } }
+
+fn i64o(mut o: std.bytes.Bytes, x: Option<i64>) {
+    match x {
+        .Some(v) => o.push_i64(v),
+        .None => o.push_str("-"),
+    }
+}
+
+fn txt(v: Vec<u8>) -> str { (std.text.from_utf8_slice(v) catch { _ => "BADUTF8" }) }
+
+fn anc(k: u64) -> fuzzy.Anchor {
+    if k == 0 { .Exact } else if k == 1 { .Boundary } else if k == 2 { .Prefix } else if k == 3 { .Suffix } else { .Whole }
+}
+
+fn fz(mut o: std.bytes.Bytes, mut m: fuzzy.Matcher, t: Vec<str>) {
+    let op = t[0].clone()
+    if op == "f" {
+        m.mode = cm(t[1])
+        let nd = unhex(t[2])
+        let hy = unhex(t[3])
+        i64o(mut o, m.score_only(nd, hy))
+        o.push_byte(' ')
+        match m.match_indices(nd, hy) {
+            .Some(x) => {
+                o.push_i64(x.score)
+                o.push_byte(':')
+                for p in x.positions {
+                    o.push_u64(p)
+                    o.push_byte(',')
+                }
+            },
+            .None => o.push_str("-"),
+        }
+        o.push_byte(' ')
+        put_b(mut o, fuzzy.is_subseq(nd, hy, fuzzy.fold_of(m.mode, nd)))
+        o.push_byte(' ')
+        let sl = fuzzy.AnchorSlot.new(nd, fuzzy.fold_of(m.mode, nd))
+        for k in 0..5 {
+            i64o(mut o, m.anchored_score(sl, hy, anc(k)))
+            match m.anchored_span(sl, hy, anc(k)) {
+                .Some(sp) => o.push_str(":${sp.start}:${sp.end}"),
+                .None => o.push_str(":"),
+            }
+            o.push_byte(',')
+        }
+    } else if op == "q" {
+        m.mode = cm(t[1])
+        let q = txt(unhex(t[3]))
+        let ls: Vec<str> = []
+        for x in t[5].split(";") { ls.push(txt(unhex(x))) }
+        for r in m.rank_lines(q, ls, num(t[4]), qm(t[2])) { o.push_str("${r.index}:${r.score},") }
+    } else {
+        for x in fuzzy.parse_terms(txt(unhex(t[2])), qm(t[1])) {
+            let k: u64 = match x.kind {
+                .Fuzzy => 5,
+                .Exact => 0,
+                .Boundary => 1,
+                .Prefix => 2,
+                .Suffix => 3,
+                .Whole => 4,
+            }
+            put_b(mut o, x.negate)
+            o.push_u64(k)
+            put_hex(mut o, x.text)
+            o.push_byte(',')
+        }
+    }
+}
+
+fn alg(k: str) -> merkle.HashAlg { if k == "s" { .Sha256 } else { .Blake3 } }
+
+fn mk(mut o: std.bytes.Bytes, t: Vec<str>) -> () fails { merkle.Error } {
+    let al = alg(t[1])
+    if t[0] == "m" {
+        let b = merkle.Builder.new(al)
+        let rh = merkle.RootHasher.new(al)
+        let hs: Vec<merkle.Digest> = []
+        for x in t[2].split(",") {
+            if x == "" { continue }
+            let d = unhex(x)
+            b.push_leaf(d)
+            rh.push_leaf(d)
+            hs.push(al.hash_leaf(d))
+        }
+        let tr = b.finish()
+        o.push_str(tr.root().to_hex())
+        put_b(mut o, rh.root() == tr.root())
+        put_b(mut o, merkle.root_from_leaf_hashes(al, hs) == tr.root())
+        put_b(mut o, merkle.Tree.from_leaf_hashes(al, hs).root() == tr.root())
+        o.push_byte(' ')
+        for i in 0..tr.len() {
+            put_hex(mut o, tr.proof(i)?.encode()?)
+            o.push_byte(',')
+        }
+    } else {
+        // v alg size root index leaf proof
+        let h = merkle.TreeHead { alg: al, tree_size: num(t[2]), root: merkle.Digest.from_hex(t[3])? }
+        let p = merkle.Proof.decode(unhex(t[6]))?
+        let leaf = unhex(t[5])
+        put_b(mut o, (try p.verify(h, leaf)) is .Ok(_))
+        put_b(mut o, (try p.verify_at(h, num(t[4]), leaf)) is .Ok(_))
+        put_b(mut o, (try p.verify_leaf_hash(h, al.hash_leaf(leaf))) is .Ok(_))
+        put_b(mut o, (try p.verify_leaf_hash_at(h, num(t[4]), al.hash_leaf(leaf))) is .Ok(_))
+    }
+}
+
+fn st(s: gguf.Status) -> str {
+    match s {
+        .Ok => "Ok",
+        .BadMagic => "BadMagic",
+        .BadVersion => "BadVersion",
+        .LimitExceeded => "LimitExceeded",
+        .BadType => "BadType",
+        .BadAlignment => "BadAlignment",
+        .BadTensor => "BadTensor",
+        .TruncatedFile => "TruncatedFile",
+        .NeedMoreBytes => "NeedMoreBytes",
+    }
+}
+
+fn gg(mut o: std.bytes.Bytes, t: Vec<str>) {
+    let buf = unhex(t[3])
+    let i = if t[1] == "1" { gguf.inspect_strict(buf, num(t[2])) } else { gguf.inspect(buf, num(t[2])) }
+    o.push_str("${st(i.status)} ${i.version} ${i.tensor_count} ${i.kv_count} ${i.alignment} ${i.data_offset} ")
+    if i.is_ok() {
+        let it = gguf.KvIter.new(i)
+        while it.next(buf) is .Some(e) {
+            put_hex(mut o, e.key.slice(buf) ?? buf[0..0])
+            o.push_str(":${e.value_type.to_u32()}:")
+            match e.value_type {
+                .Uint64 | .Uint32 | .Uint16 | .Uint8 => {
+                    if e.as_u64(buf) is .Some(v) { o.push_u64(v) }
+                    if e.as_u32(buf) is .Some(v) { o.push_u64(v.to_u64()) }
+                    if e.as_u16(buf) is .Some(v) { o.push_u64(v.to_u64()) }
+                    if e.as_u8(buf) is .Some(v) { o.push_u64(v.to_u64()) }
+                },
+                .Int64 | .Int32 | .Int16 | .Int8 => {
+                    if e.as_i64(buf) is .Some(v) { o.push_i64(v) }
+                    if e.as_i32(buf) is .Some(v) { o.push_i64(v.to_i64()) }
+                    if e.as_i16(buf) is .Some(v) { o.push_i64(v.to_i64()) }
+                    if e.as_i8(buf) is .Some(v) { o.push_i64(v.to_i64()) }
+                },
+                .Float32 => { if e.as_f32(buf) is .Some(v) { o.push_u64(v.to_bits().to_u64()) } },
+                .Float64 => { if e.as_f64(buf) is .Some(v) { o.push_u64(v.to_bits()) } },
+                .Bool => { if e.as_bool(buf) is .Some(v) { put_b(mut o, v) } },
+                .String => { if e.as_str_span(buf) is .Some(v) { put_hex(mut o, v.slice(buf) ?? buf[0..0]) } },
+                .Array => { if e.as_array_info(buf) is .Some(v) { o.push_str("${v.elem_type.to_u32()}/${v.count}/${v.data_offset}") } },
+            }
+            o.push_byte(',')
+        }
+        o.push_byte(' ')
+        let ti = gguf.TensorIter.new(i)
+        while ti.next(buf) is .Some(x) {
+            put_hex(mut o, x.name.slice(buf) ?? buf[0..0])
+            o.push_str(":${x.n_dims}:${x.elem_type}:${x.dims[0]}/${x.dims[1]}/${x.dims[2]}/${x.dims[3]}:${x.offset}:${x.byte_len}")
+            if gguf.tensor_data_span(i, x) is .Some(s) { o.push_str(":${s.offset}") }
+            o.push_byte(',')
+        }
+    }
+}
+
+fn go(s: [u8], mut o: std.bytes.Bytes) {
+    let text = (std.text.from_utf8_slice(s) catch { _ => "" })
+    let m = fuzzy.Matcher.new(.Smart)
+    for ln in text.lines() {
+        let t = ln.split(" ")
+        if t[0] == "f" || t[0] == "q" || t[0] == "p" { fz(mut o, mut m, t) }
+        else if t[0] == "g" { gg(mut o, t) }
+        else {
+            match (try mk(mut o, t)) {
+                .Ok(_) => {},
+                .Err(_) => o.push_str("ERR"),
+            }
+        }
+        o.push_byte('\n')
+    }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o => go(s, mut o) }?
+    0
+}

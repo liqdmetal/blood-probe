@@ -1,0 +1,7 @@
+Package {
+    name: "pr_cache"
+    src: "."
+    entry: "pr_cache.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "cache" }]
+}

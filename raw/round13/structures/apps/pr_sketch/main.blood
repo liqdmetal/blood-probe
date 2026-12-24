@@ -1,0 +1,402 @@
+/// Probe: sketch, timeline, noise.
+namespace pr_sketch
+
+fn hexv(c: u8) -> u8 { if c <= '9' { c - '0' } else { c - 'a' + 10 } }
+
+fn unhex(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        out.push(hexv(s.byte(i)) * 16 + hexv(s.byte(i + 1)))
+        i += 2
+    }
+    out
+}
+
+fn put_hex(mut o: std.bytes.Bytes, b: [u8]) {
+    let d = "0123456789abcdef"
+    for x in b {
+        o.push_byte(d.byte((x >> 4).to_u64()))
+        o.push_byte(d.byte((x & 15).to_u64()))
+    }
+}
+
+fn put_b(mut o: std.bytes.Bytes, b: bool) { o.push_str(if b { "1" } else { "0" }) }
+
+fn num(s: str) -> u64 { (std.num.parse_u64(s) catch { _ => 0u64 }) }
+
+fn o32(mut o: std.bytes.Bytes, x: Option<u32>) {
+    match x {
+        .Some(v) => o.push_u64(v.to_u64()),
+        .None => o.push_str("-"),
+    }
+}
+
+fn o64(mut o: std.bytes.Bytes, x: Option<u64>) {
+    match x {
+        .Some(v) => o.push_u64(v),
+        .None => o.push_str("-"),
+    }
+}
+
+@overflow(wrap)
+fn mixsum(xs: [u64]) -> u64 {
+    let s: u64 = 0
+    let i: u64 = 0
+    for x in xs {
+        i = i + 1
+        s = s + (x + 1) * i
+    }
+    s
+}
+
+
+fn fl(s: str) -> f64 { (std.num.parse_f64(s) catch { _ => 0.0 }) }
+
+@overflow(wrap)
+fn ky(base: u64, i: u64) -> u64 { base + i * 0x9e3779b97f4a7c15u64 }
+
+fn fb(mut o: std.bytes.Bytes, x: f64) {
+    o.push_u64(x.to_bits())
+    o.push_byte(' ')
+}
+
+fn sp(mut o: std.bytes.Bytes, x: u64) {
+    o.push_u64(x)
+    o.push_byte(' ')
+}
+
+fn sk(mut o: std.bytes.Bytes, t: Vec<str>) -> () fails { sketch.Error } {
+    let op = t[0].clone()
+    if op == "B" {
+        // B n fpr seed probes kind(u|b|s)
+        let n = num(t[1])
+        let sd = num(t[3])
+        let pr = num(t[4])
+        let bt = t[5] == "b"
+        let b = sketch.Bloom.with_fpr(n, fl(t[2]), sd)?
+        let b1 = sketch.Bloom.with_fpr(n, fl(t[2]), sd)?
+        let b2 = sketch.Bloom.with_fpr(n, fl(t[2]), sd)?
+        for i in 0..n {
+            let k = if t[5] == "s" { i } else { ky(sd, i) }
+            if bt {
+                let q = "$k"
+                b.insert_bytes(q)
+                if i % 2 == 0 { b1.insert_bytes(q) } else { b2.insert_bytes(q) }
+            } else {
+                b.insert_u64(k)
+                if i % 2 == 0 { b1.insert_u64(k) } else { b2.insert_u64(k) }
+            }
+        }
+        let fnn: u64 = 0
+        let fp: u64 = 0
+        for i in 0..n + pr {
+            let k = if t[5] == "s" { i } else { ky(sd, i) }
+            let h = if bt { b.contains_bytes("$k") } else { b.contains_u64(k) }
+            if i < n && !h { fnn += 1 }
+            if i >= n && h { fp += 1 }
+        }
+        sp(mut o, fnn)
+        sp(mut o, fp)
+        fb(mut o, b.estimate_count())
+        b1.merge(b2)?
+        put_b(mut o, b1.to_bytes() == b.to_bytes())
+        put_b(mut o, sketch.Bloom.from_bytes(b.to_bytes())?.to_bytes() == b.to_bytes())
+        b1.intersect(b2)?
+        put_b(mut o, b1.to_bytes() == b2.to_bytes())
+        o.push_byte(' ')
+        let w = b.to_bytes()
+        if w.len() < 700 { put_hex(mut o, w) }
+    } else if op == "C" {
+        // C cap n bits seed probes kind
+        let n = num(t[2])
+        let sd = num(t[4])
+        let bits: sketch.FingerprintBits = if t[3] == "8" { .Bits8 } else if t[3] == "12" { .Bits12 } else { .Bits16 }
+        let c = sketch.Cuckoo.with_fingerprint(num(t[1]), bits, sd)?
+        let ins: Vec<bool> = []
+        let full: u64 = 0
+        for i in 0..n {
+            let k = if t[6] == "s" { i } else { ky(sd, i) }
+            if (try c.insert_u64(k)) is .Ok(_) { ins.push(true) } else {
+                ins.push(false)
+                full += 1
+            }
+        }
+        let fnn: u64 = 0
+        let fp: u64 = 0
+        for i in 0..n + num(t[5]) {
+            let h = c.contains_u64(if t[6] == "s" { i } else { ky(sd, i) })
+            if i < n && ins[i] && !h { fnn += 1 }
+            if i >= n && h { fp += 1 }
+        }
+        sp(mut o, fnn)
+        sp(mut o, fp)
+        sp(mut o, full)
+        sp(mut o, c.len())
+        sp(mut o, c.capacity())
+        put_b(mut o, sketch.Cuckoo.from_bytes(c.to_bytes())?.to_bytes() == c.to_bytes())
+        // remove the even ones; odd must survive
+        let rm: u64 = 0
+        let i: u64 = 0
+        while i < n {
+            if ins[i] && !c.remove_u64(if t[6] == "s" { i } else { ky(sd, i) }) { rm += 1 }
+            i += 2
+        }
+        let f2: u64 = 0
+        i = 1
+        while i < n {
+            if ins[i] && !c.contains_u64(if t[6] == "s" { i } else { ky(sd, i) }) { f2 += 1 }
+            i += 2
+        }
+        o.push_byte(' ')
+        sp(mut o, rm)
+        sp(mut o, f2)
+        sp(mut o, c.len())
+        let w = c.to_bytes()
+        if w.len() < 700 { put_hex(mut o, w) }
+    } else if op == "H" {
+        // H p n seed kind dup
+        let p = num(t[1]).to_u8()
+        let sd = num(t[3])
+        let h = sketch.HyperLogLog.new(p, sd)?
+        let h1 = sketch.HyperLogLog.new(p, sd)?
+        let h2 = sketch.HyperLogLog.new(p, sd)?
+        for i in 0..num(t[2]) {
+            let k = if t[4] == "s" { i } else { ky(sd, i) }
+            if t[4] == "b" {
+                h.add_bytes("$k")
+                if i % 3 == 0 { h1.add_bytes("$k") }
+                if i % 3 != 1 { h2.add_bytes("$k") } else { h1.add_bytes("$k") }
+            } else {
+                h.add_u64(k)
+                h.add_u64(k)
+                if i % 3 == 0 { h1.add_u64(k) }
+                if i % 3 != 1 { h2.add_u64(k) } else { h1.add_u64(k) }
+            }
+        }
+        fb(mut o, h.estimate())
+        fb(mut o, h.estimate_ertl())
+        h1.merge(h2)?
+        fb(mut o, h1.estimate())
+        fb(mut o, h1.estimate_ertl())
+        let r = sketch.HyperLogLog.from_bytes(h.to_bytes())?
+        put_b(mut o, r.to_bytes() == h.to_bytes())
+        put_b(mut o, r.estimate().to_bits() == h.estimate().to_bits())
+        o.push_byte(' ')
+        let w = h.to_bytes()
+        if w.len() < 700 { put_hex(mut o, w) }
+    } else if op == "M" {
+        // M w d seed k:c,k:c..
+        let a = sketch.CountMin.with_dimensions(num(t[1]), num(t[2]), num(t[3]))?
+        let c = sketch.CountMin.with_dimensions(num(t[1]), num(t[2]), num(t[3]))?
+        let m1 = sketch.CountMin.with_dimensions(num(t[1]), num(t[2]), num(t[3]))?
+        let m2 = sketch.CountMin.with_dimensions(num(t[1]), num(t[2]), num(t[3]))?
+        let j: u64 = 0
+        for e in t[4].split(",") {
+            let q = e.split(":")
+            let k = num(q[0])
+            let v = num(q[1])
+            a.add_u64(k, v)
+            c.add_conservative_u64(k, v)
+            if j % 2 == 0 { m1.add_u64(k, v) } else { m2.add_u64(k, v) }
+            j += 1
+        }
+        sp(mut o, a.total_count())
+        sp(mut o, a.inner_product(m1)?)
+        m1.merge(m2)?
+        put_b(mut o, m1.to_bytes() == a.to_bytes())
+        put_b(mut o, sketch.CountMin.from_bytes(c.to_bytes())?.to_bytes() == c.to_bytes())
+        o.push_byte(' ')
+        for e in t[4].split(",") {
+            let k = num(e.split(":")[0])
+            o.push_str("${a.estimate_u64(k)}:${c.estimate_u64(k)},")
+        }
+        o.push_byte(' ')
+        let w = a.to_bytes()
+        if w.len() < 700 { put_hex(mut o, w) }
+    } else if op == "K" {
+        // K k k2 seed split v,v,v.. probes qs
+        let a = sketch.Kll.new(num(t[1]).to_u16(), num(t[3]))?
+        let b = sketch.Kll.new(num(t[2]).to_u16(), num(t[3]) + 1)?
+        let sl = num(t[4])
+        let j: u64 = 0
+        let bulk: Vec<f64> = []
+        for e in t[5].split(",") {
+            let v = fl(e)
+            if j < sl { a.add(v)? } else if j % 2 == 0 && bulk.len() == 0 { b.add(v)? } else { bulk.push(v) }
+            j += 1
+        }
+        b.add_slice(bulk)?
+        if b.count() > 0 { a.merge(b)? }
+        sp(mut o, a.count())
+        fb(mut o, a.min()?)
+        fb(mut o, a.max()?)
+        sp(mut o, a.retained_count())
+        let vw = a.sorted_view()
+        let same = true
+        let rt = sketch.Kll.from_bytes(a.to_bytes())?
+        put_b(mut o, rt.to_bytes() == a.to_bytes())
+        o.push_byte(' ')
+        for e in t[6].split(",") {
+            let v = fl(e)
+            let r1 = a.rank(v, .Inclusive)?
+            let r2 = a.rank(v, .Exclusive)?
+            if r1.to_bits() != vw.rank(v, .Inclusive)?.to_bits() || r2.to_bits() != vw.rank(v, .Exclusive)?.to_bits() || rt.rank(v, .Inclusive)?.to_bits() != r1.to_bits() { same = false }
+            o.push_str("${r1.to_bits()}:${r2.to_bits()},")
+        }
+        o.push_byte(' ')
+        for e in t[7].split(",") { o.push_str("${a.quantile(fl(e))?.to_bits()},") }
+        put_b(mut o, same)
+        o.push_byte(' ')
+        let w = a.to_bytes()
+        if w.len() < 900 { put_hex(mut o, w) }
+    } else if op == "W" {
+        // W kind hex : decode + re-encode + touch
+        let b = unhex(t[2])
+        if t[1] == "B" {
+            let x = sketch.Bloom.from_bytes(b)?
+            x.insert_u64(5)
+            put_b(mut o, x.contains_u64(5))
+            fb(mut o, x.estimate_count())
+        } else if t[1] == "C" {
+            let x = sketch.Cuckoo.from_bytes(b)?
+            put_b(mut o, x.to_bytes() == b)
+            let ok = (try x.insert_u64(5)) is .Ok(_)
+            put_b(mut o, !ok || x.contains_u64(5))
+            put_b(mut o, !ok || x.remove_u64(5))
+        } else if t[1] == "H" {
+            let x = sketch.HyperLogLog.from_bytes(b)?
+            put_b(mut o, x.to_bytes() == b)
+            x.add_u64(5)
+            fb(mut o, x.estimate())
+            let y = sketch.HyperLogLog.from_bytes(b)?
+            x.merge(y)?
+            fb(mut o, x.estimate())
+        } else if t[1] == "M" {
+            let x = sketch.CountMin.from_bytes(b)?
+            put_b(mut o, x.to_bytes() == b)
+            x.add_u64(5, 1)
+            sp(mut o, x.estimate_u64(5))
+        } else {
+            let x = sketch.Kll.from_bytes(b)?
+            put_b(mut o, x.to_bytes() == b)
+            for i in 0..50 { x.add(i.to_f64())? }
+            sp(mut o, x.count())
+            fb(mut o, x.quantile(0.5)?)
+            let y = sketch.Kll.from_bytes(b)?
+            x.merge(y)?
+            fb(mut o, x.rank(1.0, .Inclusive)?)
+        }
+    }
+}
+
+fn s4(mut o: std.bytes.Bytes, s: noise.Sample) {
+    fb(mut o, s.value.to_f64())
+    fb(mut o, s.gradient.x.to_f64())
+    fb(mut o, s.gradient.y.to_f64())
+    fb(mut o, s.gradient.z.to_f64())
+    fb(mut o, s.gradient.w.to_f64())
+}
+
+fn i3(s: str) -> i32 { (std.num.parse_i64(s) catch { _ => 0i64 }).to_i32() }
+
+fn nz(mut o: std.bytes.Bytes, t: Vec<str>) {
+    let n = noise.Noise { seed: num(t[2]).to_u32() }
+    if t[1] == "h" {
+        o.push_u64(n.hash(i3(t[3]), i3(t[4]), i3(t[5]), i3(t[6])).to_u64())
+        return
+    }
+    let x = fl(t[3]).to_f32()
+    let y = fl(t[4]).to_f32()
+    let z = fl(t[5]).to_f32()
+    let w = fl(t[6]).to_f32()
+    let k = t[1].clone()
+    if k == "v2" { s4(mut o, n.value2(x, y)) }
+    if k == "v3" { s4(mut o, n.value3(x, y, z)) }
+    if k == "v4" { s4(mut o, n.value4(x, y, z, w)) }
+    if k == "p2" { s4(mut o, n.perlin2(x, y)) }
+    if k == "p3" { s4(mut o, n.perlin3(x, y, z)) }
+    if k == "p4" { s4(mut o, n.perlin4(x, y, z, w)) }
+    if k == "s2" { s4(mut o, n.simplex2(x, y)) }
+    if k == "s3" { s4(mut o, n.simplex3(x, y, z)) }
+    if k == "s4" { s4(mut o, n.simplex4(x, y, z, w)) }
+    if k == "per" {
+        let px = i3(t[7])
+        let py = i3(t[8])
+        let sd = n.seed
+        fb(mut o, noise.periodic_value2(x, y, px, py, sd).to_f64())
+        fb(mut o, noise.periodic_perlin2(x, y, px, py, sd).to_f64())
+        fb(mut o, noise.periodic_fbm2(x, y, px, py, 4u32, 0.5f32, sd).to_f64())
+        fb(mut o, noise.periodic_gabor2(x, y, px, py, 2.0f32, 0.7f32, 1.0f32, sd).to_f64())
+        let h = noise.periodic_worley2(x, y, px, py, 1.0f32, sd)
+        fb(mut o, h.f1.to_f64())
+        fb(mut o, h.f2.to_f64())
+        fb(mut o, h.dx.to_f64())
+        fb(mut o, h.dy.to_f64())
+        o.push_u64(h.cell_id.to_u64())
+    }
+}
+
+fn tl(mut o: std.bytes.Bytes, t: Vec<str>) {
+    if t[1] == "b" {
+        let tb = timeline.Timebase.new(num(t[2]), num(t[3])) catch { _ => return }
+        let x = num(t[4])
+        sp(mut o, tb.frame_to_ns(x))
+        sp(mut o, tb.ns_to_frame(x))
+        sp(mut o, tb.total_frames_for(x))
+        put_b(mut o, (try tb.frame_to_ns_checked(x)) is .Ok(_))
+        put_b(mut o, (try tb.ns_to_frame_checked(x)) is .Ok(_))
+        put_b(mut o, (try tb.total_frames_for_checked(x)) is .Ok(_))
+    } else if t[1] == "s" {
+        // s fps samples deg cutslist centre
+        let f = timeline.Fps(num(t[2]).to_u32())
+        let n = timeline.SubSamples(num(t[3]).to_u8())
+        let d = timeline.ShutterDeg(num(t[4]).to_u16())
+        let cs: Vec<u64> = []
+        for c in t[5].split(",") { if c != "" { cs.push(num(c)) } }
+        let c = num(t[6])
+        let w = timeline.ShotWindow.at(cs, c)
+        sp(mut o, w.first_ns)
+        sp(mut o, w.last_ns)
+        let s = w.span(c, f, d)
+        sp(mut o, s.0)
+        sp(mut o, s.1)
+        for i in 0..num(t[3]) {
+            o.push_u64(w.tap_ns(c, i.to_u8(), f, n, d))
+            o.push_byte(',')
+        }
+        o.push_byte(' ')
+        for i in 0..num(t[3]) {
+            o.push_u64(timeline.subsample_ns(c / 1000000, f, i.to_u8(), n, d))
+            o.push_byte(',')
+        }
+        o.push_byte(' ')
+        let k: Vec<timeline.ShutterKernel> = [.Box, .Trapezoid, .Hann]
+        for q in k {
+            let sum: f64 = 0.0
+            for i in 0..num(t[3]) { sum += timeline.shutter_weight(q, i.to_u8(), n).to_f64() }
+            fb(mut o, sum)
+        }
+    }
+}
+
+fn go(s: [u8], mut o: std.bytes.Bytes) {
+    let text = (std.text.from_utf8_slice(s) catch { _ => "" })
+    for ln in text.lines() {
+        let t = ln.split(" ")
+        if t[0] == "N" { nz(mut o, t) }
+        else if t[0] == "T" { tl(mut o, t) }
+        else {
+            match (try sk(mut o, t)) {
+                .Ok(_) => {},
+                .Err(_) => o.push_str("ERR"),
+            }
+        }
+        o.push_byte('\n')
+    }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o => go(s, mut o) }?
+    0
+}

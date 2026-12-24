@@ -1,0 +1,132 @@
+/// Probe: cache ops.
+namespace pr_cache
+
+fn hexv(c: u8) -> u8 { if c <= '9' { c - '0' } else { c - 'a' + 10 } }
+
+fn unhex(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        out.push(hexv(s.byte(i)) * 16 + hexv(s.byte(i + 1)))
+        i += 2
+    }
+    out
+}
+
+fn put_hex(mut o: std.bytes.Bytes, b: [u8]) {
+    let d = "0123456789abcdef"
+    for x in b {
+        o.push_byte(d.byte((x >> 4).to_u64()))
+        o.push_byte(d.byte((x & 15).to_u64()))
+    }
+}
+
+fn put_b(mut o: std.bytes.Bytes, b: bool) { o.push_str(if b { "1" } else { "0" }) }
+
+fn num(s: str) -> u64 { (std.num.parse_u64(s) catch { _ => 0u64 }) }
+
+fn o32(mut o: std.bytes.Bytes, x: Option<u32>) {
+    match x {
+        .Some(v) => o.push_u64(v.to_u64()),
+        .None => o.push_str("-"),
+    }
+}
+
+fn o64(mut o: std.bytes.Bytes, x: Option<u64>) {
+    match x {
+        .Some(v) => o.push_u64(v),
+        .None => o.push_str("-"),
+    }
+}
+
+@overflow(wrap)
+fn mixsum(xs: [u64]) -> u64 {
+    let s: u64 = 0
+    let i: u64 = 0
+    for x in xs {
+        i = i + 1
+        s = s + (x + 1) * i
+    }
+    s
+}
+
+fn pk(mut o: std.bytes.Bytes, p: Option<(u64, u64)>) {
+    match p {
+        .Some(x) => o.push_str("${x.0}:${x.1}"),
+        .None => o.push_str("-"),
+    }
+}
+
+fn st(mut o: std.bytes.Bytes, x: cache.Stats) {
+    o.push_str(" ${x.entries},${x.weight},${x.hits},${x.misses},${x.inserts},${x.updates},${x.evicted_capacity},${x.evicted_expired},${x.rejected_oversized},${x.rejected_admission},${x.removed}")
+}
+
+fn go(s: [u8], mut o: std.bytes.Bytes) {
+    let text = (std.text.from_utf8_slice(s) catch { _ => "" })
+    let l: cache.Lru<u64, u64> = cache.Lru.new(1) catch { _ => return }
+    let c: cache.Cache<u64, u64> = cache.Cache.new(cache.Config { max_entries: 1 }) catch { _ => return }
+    for ln in text.lines() {
+        let t = ln.split(" ")
+        let op = t[0].clone()
+        let a = num(t[1])
+        let b: u64 = if t.len() > 2 { num(t[2]) } else { 0 }
+        let w: u64 = if t.len() > 3 { num(t[3]) } else { 0 }
+        let now: u64 = if t.len() > 4 { num(t[4]) } else { 0 }
+        let ttl: u64 = if t.len() > 5 { num(t[5]) } else { 0 }
+        if op == "ln" { l = cache.Lru.new(a) catch { _ => return } }
+        else if op == "lp" { o64(mut o, l.put(a, b)) }
+        else if op == "lu" { pk(mut o, l.push(a, b)) }
+        else if op == "lg" { o64(mut o, l.get(a)) }
+        else if op == "lk" { o64(mut o, l.peek(a)) }
+        else if op == "lr" { o64(mut o, l.remove(a)) }
+        else if op == "lm" { put_b(mut o, l.promote(a)) }
+        else if op == "lo" { pk(mut o, l.pop_lru()) }
+        else if op == "lc" { l.clear() }
+        else if op == "lz" { o.push_u64(l.resize(a) catch { _ => 777 }) }
+        else if op == "la" {
+            for k in l.keys_mru() {
+                o.push_u64(k)
+                o.push_byte(',')
+            }
+            o.push_byte(' ')
+            pk(mut o, l.peek_lru())
+            pk(mut o, l.peek_mru())
+            st(mut o, l.stats())
+        } else if op == "cn" {
+            let cf = cache.Config {
+                max_entries: a,
+                max_weight: b,
+                ttl_ns: w,
+                tti_ns: now,
+                policy: if ttl == 1 { cache.Policy.TinyLfu } else { cache.Policy.Lru },
+            }
+            c = cache.Cache.new(cf) catch { _ => return }
+        } else if op == "cp" {
+            o64(mut o, c.put_weighted_at(a, b, w, now))
+        } else if op == "ct" {
+            o64(mut o, c.put_weighted_with_ttl(a, b, w, ttl, now))
+        } else if op == "cg" { o64(mut o, c.get_at(a, b)) }
+        else if op == "ck" {
+            o64(mut o, c.peek_at(a, b))
+            put_b(mut o, c.contains_at(a, b))
+        } else if op == "cr" { o64(mut o, c.remove_at(a, b)) }
+        else if op == "cx" {
+            o.push_u64(c.purge_expired(a))
+            o.push_byte(' ')
+            o64(mut o, c.next_expiry_ns())
+        } else if op == "co" { pk(mut o, c.pop_victim()) }
+        else if op == "cz" { o.push_u64(c.resize(a, b, w) catch { _ => 777 }) }
+        else if op == "cs" {
+            o.push_u64(c.len())
+            o.push_byte(' ')
+            o.push_u64(c.weight())
+            st(mut o, c.stats())
+        }
+        o.push_byte('\n')
+    }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o => go(s, mut o) }?
+    0
+}

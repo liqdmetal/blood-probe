@@ -1,0 +1,7 @@
+Package {
+    name: "pr_toml"
+    src: "."
+    entry: "pr_toml.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "toml" }]
+}

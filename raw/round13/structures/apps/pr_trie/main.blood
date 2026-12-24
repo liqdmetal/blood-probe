@@ -1,0 +1,232 @@
+/// Probe: trie op interpreter.
+namespace pr_trie
+
+fn hexv(c: u8) -> u8 { if c <= '9' { c - '0' } else { c - 'a' + 10 } }
+
+fn unhex(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        out.push(hexv(s.byte(i)) * 16 + hexv(s.byte(i + 1)))
+        i += 2
+    }
+    out
+}
+
+fn put_hex(mut o: std.bytes.Bytes, b: [u8]) {
+    let d = "0123456789abcdef"
+    for x in b {
+        o.push_byte(d.byte((x >> 4).to_u64()))
+        o.push_byte(d.byte((x & 15).to_u64()))
+    }
+}
+
+fn put_b(mut o: std.bytes.Bytes, b: bool) { o.push_str(if b { "1" } else { "0" }) }
+
+fn num(s: str) -> u64 { (std.num.parse_u64(s) catch { _ => 0u64 }) }
+
+fn o32(mut o: std.bytes.Bytes, x: Option<u32>) {
+    match x {
+        .Some(v) => o.push_u64(v.to_u64()),
+        .None => o.push_str("-"),
+    }
+}
+
+fn o64(mut o: std.bytes.Bytes, x: Option<u64>) {
+    match x {
+        .Some(v) => o.push_u64(v),
+        .None => o.push_str("-"),
+    }
+}
+
+@overflow(wrap)
+fn mixsum(xs: [u64]) -> u64 {
+    let s: u64 = 0
+    let i: u64 = 0
+    for x in xs {
+        i = i + 1
+        s = s + (x + 1) * i
+    }
+    s
+}
+
+fn netp(s: str) -> trie.IpNet {
+    (trie.IpNet.parse(s) catch { _ => trie.IpNet.V4(trie.Ipv4Net.default_route()) })
+}
+
+fn ipp(s: str) -> std.sys.IpAddr {
+    match netp("$s/${if s.contains(":") { "128" } else { "32" }}") {
+        .V4(n) => std.sys.IpAddr.V4(n.addr()),
+        .V6(n) => std.sys.IpAddr.V6(n.addr()),
+    }
+}
+
+fn oo(mut o: std.bytes.Bytes, x: Option<u64>) { o64(mut o, x) }
+
+fn go(s: [u8], mut o: std.bytes.Bytes) {
+        let text = (std.text.from_utf8_slice(s) catch { _ => "" })
+        let m: trie.RadixMap<u64> = trie.RadixMap.new()
+        let f: trie.IpTable<u64> = trie.IpTable.new()
+        let v4: trie.Ipv4Table<u64> = trie.Ipv4Table.new()
+        let v6: trie.Ipv6Table<u64> = trie.Ipv6Table.new()
+        for ln in text.lines() {
+            let t = ln.split(" ")
+            let op = t[0].clone()
+            if op == "new" {
+                m.clear()
+                f.clear()
+                v4.clear()
+                v6.clear()
+            } else if op == "new2" {
+                m = trie.RadixMap.new()
+                f = trie.IpTable.new()
+                v4 = trie.Ipv4Table.new()
+                v6 = trie.Ipv6Table.new()
+            } else if op == "i" {
+                oo(mut o, m.replace(unhex(t[1]), num(t[2])))
+            } else if op == "r" {
+                oo(mut o, m.remove(unhex(t[1])))
+            } else if op == "compact" {
+                m.compact()
+            } else if op == "rp" {
+                o.push_u64(m.remove_prefix(unhex(t[1])))
+            } else if op == "g" {
+                let k = unhex(t[1])
+                oo(mut o, m.get_cloned(k))
+                o.push_byte(' ')
+                match m.longest_prefix_cloned(k) {
+                    .Some(p) => {
+                        o.push_u64(p.0)
+                        o.push_byte(':')
+                        o.push_u64(p.1)
+                    },
+                    .None => o.push_str("-"),
+                }
+                o.push_byte(' ')
+                put_b(mut o, m.has_prefix(k))
+                o.push_byte(' ')
+                o.push_u64(m.count_prefix(k))
+                o.push_byte(' ')
+                m.for_each_prefixes_of(k) { l, v =>
+                    o.push_u64(l)
+                    o.push_byte(':')
+                    o.push_u64(v)
+                    o.push_byte(',')
+                }
+                o.push_byte(' ')
+                m.for_each_prefix(k) { kk, v =>
+                    put_hex(mut o, kk)
+                    o.push_byte(':')
+                    o.push_u64(v)
+                    o.push_byte(',')
+                }
+            } else if op == "all" {
+                o.push_u64(m.len())
+                o.push_byte(' ')
+                m.for_each { kk, v =>
+                    put_hex(mut o, kk)
+                    o.push_byte(':')
+                    o.push_u64(v)
+                    o.push_byte(',')
+                }
+                o.push_byte(' ')
+                if m.min_cloned() is .Some(p) { put_hex(mut o, p.0) }
+                o.push_byte(' ')
+                if m.max_cloned() is .Some(p) { put_hex(mut o, p.0) }
+            } else if op == "ni" {
+                let n = netp(t[1])
+                match n {
+                    .V4(x) => { let _ = v4.replace(x, num(t[2])) },
+                    .V6(x) => { let _ = v6.replace(x, num(t[2])) },
+                }
+                oo(mut o, f.replace(n, num(t[2])))
+            } else if op == "nr" {
+                let n = netp(t[1])
+                match n {
+                    .V4(x) => oo(mut o, v4.remove(x)),
+                    .V6(x) => oo(mut o, v6.remove(x)),
+                }
+                o.push_byte(' ')
+                oo(mut o, f.remove(n))
+            } else if op == "ng" {
+                let n = netp(t[1])
+                put_b(mut o, f.contains(n))
+                o.push_byte(' ')
+                put_b(mut o, f.overlaps(n))
+                o.push_byte(' ')
+                match n {
+                    .V4(x) => {
+                        v4.for_each_supernet(x) { k, v =>
+                            o.push_str(k.text())
+                            o.push_byte(',')
+                        }
+                        o.push_byte(' ')
+                        v4.for_each_subnet(x) { k, v =>
+                            o.push_str(k.text())
+                            o.push_byte(',')
+                        }
+                    },
+                    .V6(x) => {
+                        v6.for_each_supernet(x) { k, v =>
+                            o.push_str(k.text())
+                            o.push_byte(',')
+                        }
+                        o.push_byte(' ')
+                        v6.for_each_subnet(x) { k, v =>
+                            o.push_str(k.text())
+                            o.push_byte(',')
+                        }
+                    },
+                }
+            } else if op == "na" {
+                let a = ipp(t[1])
+                match f.longest_prefix(a) {
+                    .Some(p) => {
+                        o.push_str(p.0.text())
+                        o.push_byte('=')
+                        o.push_u64(p.1)
+                    },
+                    .None => o.push_str("-"),
+                }
+                o.push_byte(' ')
+                match a {
+                    .V4(x) => v4.for_each_matching(x) { k, v =>
+                        o.push_str(k.text())
+                        o.push_byte(',')
+                    },
+                    .V6(x) => v6.for_each_matching(x) { k, v =>
+                        o.push_str(k.text())
+                        o.push_byte(',')
+                    },
+                }
+            } else if op == "nall" {
+                f.for_each { k, v =>
+                    o.push_str(k.text())
+                    o.push_byte('=')
+                    o.push_u64(v)
+                    o.push_byte(',')
+                }
+            } else if op == "p" {
+                match (try trie.IpNet.parse(t[1])) {
+                    .Ok(v) => o.push_str(v.text()),
+                    .Err(_) => o.push_str("ERR"),
+                }
+                o.push_byte(' ')
+                match (try trie.IpNet.parse_strict(t[1])) {
+                    .Ok(v) => o.push_str(v.text()),
+                    .Err(_) => o.push_str("ERR"),
+                }
+            } else if op == "nn" {
+                let a = netp(t[1])
+                let b = netp(t[2])
+                put_b(mut o, a.contains_net(b))
+                put_b(mut o, a.overlaps(b))
+            }
+            o.push_byte('\n')
+        }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o => go(s, mut o) }?
+    0
+}

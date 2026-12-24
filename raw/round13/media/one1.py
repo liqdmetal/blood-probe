@@ -1,0 +1,12 @@
+exec(open('/home/a3090/blood-r13/lanes/media/one.py').read())
+S='<svg xmlns="http://www.w3.org/2000/svg" %s>%s</svg>'
+three(S%('width="80" height="80" viewBox="0 0 100 100"','<symbol id="s" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></symbol><use href="#s" x="10" y="10" width="50" height="50"/>'),[(30,30),(12,12),(60,60)])
+three(S%('width="80" height="80"','<svg x="20" y="20" width="40" height="40" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>'),[(30,30),(5,5)])
+three(S%('width="80" height="80"','<svg x="20" y="20"><rect width="10" height="10" fill="red"/></svg>'),[(25,25),(5,5)])
+three(S%('width="100" height="20"','<linearGradient id="g" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient><rect width="100" height="20" fill="url(#g)"/>'),[(10,10),(50,10),(90,10)])
+three(S%('width="100" height="20" viewBox="-10 0 100 20"','<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="21.2"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient><rect x="-10" width="100" height="20" fill="url(#g)"/>'),[(10,10),(50,10),(90,10)])
+three(S%('width="100" height="100"','<linearGradient id="g"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient><path d="M10 10 H50 V50 z M90 60" fill="url(#g)"/>'),[(48,30),(30,20)])
+three(S%('width="100" height="100"','<linearGradient id="g"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient><path d="M10 50 Q50 -90 90 50 z" fill="url(#g)"/>'),[(48,30),(30,40)])
+three(S%('width="100" height="100"','<linearGradient id="g" y1="0" y2="1" x2="0"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/></linearGradient><path d="M10 80 Q50 -90 90 80 z" fill="url(#g)"/>'),[(50,10),(50,40),(50,70)])
+for v in ['opacity="50%"','fill-opacity="50%"','style="opacity:50%"','opacity=".5"']:three(S%('width="20" height="20"','<rect width="20" height="20" %s/>'%v),[(5,5)])
+three(S%('width="40" height="40"','<rect x="20" y="8" width=".4" height="25" rx="14" ry="28" stroke-width="6" stroke="green"/>'),[(18,20),(20,9),(17,6),(20,6)])

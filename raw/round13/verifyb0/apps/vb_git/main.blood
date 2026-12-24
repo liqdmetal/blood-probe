@@ -1,0 +1,46 @@
+/// Each stdin line is `W|S <TAB> repo <TAB> flags <TAB> oid...`; every reply ends with a `.` line.
+namespace vb_git
+
+priv fn go(p: Vec<str>, mut out: std.bytes.Bytes) needs { std.sys.Fs } fails { git.Error, std.sys.IoError } {
+    let repo: git.Repo = git.open(p[1])?
+    let f: str = p[2].clone()
+    if p[0] == "S" {
+        let o: git.status.Options = git.status.Options {
+            include_untracked: !f.contains("U"),
+            include_ignored: f.contains("i"),
+            respect_ignore: !f.contains("R"),
+            recurse_untracked_dirs: f.contains("a"),
+        }
+        let es: Vec<git.status.Entry> = git.status.status(repo, o)?
+        for e in es { out.push_str("${e.xy()} ${e.path}\n") }
+        return
+    }
+    let store: git.object.Store = git.object.Store.open(repo)?
+    let ord: git.rev.SortOrder = if f.contains("t") { git.rev.SortOrder.Topo } else { git.rev.SortOrder.CommitDate }
+    let n: u64 = if f.contains("3") { 3u64 } else { 0u64 }
+    let w: git.rev.Walk = git.rev.Walk.new(git.rev.WalkOptions { order: ord, first_parent: f.contains("1"), max_count: n })
+    for i in 3u64..p.len() {
+        if p[i].starts_with("^") {
+            w.hide(git.Oid.parse(p[i][1u64..p[i].len()])?)
+        } else {
+            w.push(git.Oid.parse(p[i])?)
+        }
+    }
+    let es: Vec<git.rev.Entry> = w.walk(mut store)?
+    for e in es { out.push_str("${e.oid.to_hex()}\n") }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    provide { std.sys.Host } {
+        std.os.filter { s, mut o =>
+            std.bytes.each_line(s, mut o) { ln, mut out =>
+                let line: str = std.text.from_utf8_lossy(ln)
+                let p: Vec<str> = []
+                for x in line.split("\t") { p.push(x.clone()) }
+                try { go(p, mut out)? } catch { _ => out.push_str("ERR\n") }
+                out.push_str(".\n")
+            }
+        }?
+    }
+    0
+}

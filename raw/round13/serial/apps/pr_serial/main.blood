@@ -1,0 +1,74 @@
+/// Probe: `CMD N HEX` per line -> one line `OK HEX` / `ERR msg`.
+namespace pr_serial
+
+priv fn nib(c: u8) -> u8 {
+    if c >= 'a' { c - 'a' + 10u8 } else { c - '0' }
+}
+
+priv fn unhex(s: [u8]) -> Vec<u8> {
+    let v: Vec<u8> = Vec.with_capacity<u8>(s.len / 2 + 1)
+    let i: u64 = 0
+    while i + 1 < s.len {
+        v.push(nib(s[i]) * 16u8 + nib(s[i + 1]))
+        i += 2
+    }
+    v
+}
+
+pub fn hex(mut o: std.bytes.Bytes, s: [u8]) {
+    let d: str = "0123456789abcdef"
+    let i: u64 = 0
+    while i < s.len {
+        o.push_byte(d.byte((s[i] >> 4u8).to_u64()))
+        o.push_byte(d.byte((s[i] & 15u8).to_u64()))
+        i += 1
+    }
+}
+
+priv fn run(cmd: u8, sub: u8, n: u64, d: [u8], mut o: std.bytes.Bytes) {
+    let t: std.bytes.Bytes = std.bytes.Bytes.new()
+    match cmd {
+        'y' => y_run(sub, d, mut t),
+        'c' => c_run(sub, n, d, mut t),
+        'm' => m_run(sub, n, d, mut t),
+        'j' => j_run(sub, n, d, mut t),
+        'x' => x_run(sub, n, d, mut t),
+        'r' => r_run(sub, d, mut t),
+        'q' => {
+            match sub {
+                't' => t_run(d, mut t),
+                'r' => y_res(d, mut t),
+                'C' => l_c(n, d, mut t),
+                'M' => l_m(n, d, mut t),
+                'J' => l_j(n, d, mut t),
+                'm' => q_m(d, mut t),
+                'c' => q_c(d, mut t),
+                'j' => q_j(d, mut t),
+                'y' => y_emit(n, d, mut t),
+                _ => q_n(d, mut t),
+            }
+        },
+        'p' => p_run(sub, n, d, mut t),
+        _ => t.push_str("?"),
+    }
+    hex(mut o, t.view_of())
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        std.bytes.each_line(s, mut o) { ln, mut out =>
+            if ln.len >= 5 {
+                let n: u64 = 0
+                let i: u64 = 3
+                while ln[i] != ' ' {
+                    n = n * 10 + (ln[i] - '0').to_u64()
+                    i += 1
+                }
+                let d: Vec<u8> = unhex(ln[i + 1..ln.len])
+                run(ln[0], ln[1], n, d.view_of(), mut out)
+            }
+            out.push_byte('\n')
+        }
+    }?
+    0
+}

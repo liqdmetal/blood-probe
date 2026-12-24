@@ -1,0 +1,307 @@
+namespace pr_serial
+
+priv fn sh<T: std.Show, E>(r: Result<T, E>, mut o: std.bytes.Bytes) {
+    if r is .Ok(v) { o.push_str("${v}|") } else { o.push_str("E|") }
+}
+
+priv fn so<T: std.Show>(r: Option<T>, mut o: std.bytes.Bytes) {
+    if r is .Some(v) { o.push_str("${v}|") } else { o.push_str("E|") }
+}
+
+priv fn mr(d: [u8]) -> msgpack.Reader {
+    match (try msgpack.Reader.new(d)) {
+        .Ok(r) => r,
+        .Err(_) => mr(d[0..0]),
+    }
+}
+
+priv fn cr(d: [u8]) -> cbor.Decoder {
+    match (try cbor.Decoder.new(d, cbor.Options.standard())) {
+        .Ok(r) => r,
+        .Err(_) => cr(d[0..0]),
+    }
+}
+
+pub fn q_m(d: [u8], mut o: std.bytes.Bytes) {
+    let a: msgpack.Reader = mr(d)
+    sh(try a.read_uint8(), mut o)
+    a = mr(d)
+    sh(try a.read_uint16(), mut o)
+    a = mr(d)
+    sh(try a.read_uint32(), mut o)
+    a = mr(d)
+    sh(try a.read_uint64(), mut o)
+    a = mr(d)
+    sh(try a.read_int8(), mut o)
+    a = mr(d)
+    sh(try a.read_int16(), mut o)
+    a = mr(d)
+    sh(try a.read_int32(), mut o)
+    a = mr(d)
+    sh(try a.read_int64(), mut o)
+    if (try msgpack.Doc.decode(d)) is .Ok(doc) {
+        so(doc.as_uint64(doc.root()), mut o)
+        so(doc.as_int64(doc.root()), mut o)
+    }
+    if (try msgpack.decode_value(d)) is .Ok(v) {
+        so(v.as_u64(), mut o)
+        so(v.as_i64(), mut o)
+    }
+}
+
+pub fn q_c(d: [u8], mut o: std.bytes.Bytes) {
+    let a: cbor.Decoder = cr(d)
+    sh(try a.u64(d), mut o)
+    a = cr(d)
+    sh(try a.neg(d), mut o)
+    a = cr(d)
+    sh(try a.i64(d), mut o)
+    a = cr(d)
+    if (try a.f64(d)) is .Ok(v) { o.push_str("${v.to_bits()}|") } else { o.push_str("E|") }
+    a = cr(d)
+    if (try a.bytes(d)) is .Ok(v) { hex(mut o, v.view_of()) } else { o.push_str("E") }
+    o.push_byte('|')
+    a = cr(d)
+    if (try a.text(d)) is .Ok(v) { hex(mut o, std.bytes.of_str(v).view_of()) } else { o.push_str("E") }
+    o.push_byte('|')
+    if (try cbor.Doc.parse(d)) is .Ok(doc) {
+        so(doc.as_u64(doc.root()), mut o)
+        so(doc.as_neg(doc.root()), mut o)
+        so(doc.as_i64(doc.root()), mut o)
+        if doc.as_f64(doc.root()) is .Some(v) { o.push_str("${v.to_bits()}|") } else { o.push_str("E|") }
+        if doc.as_bytes(doc.root(), d) is .Some(v) { hex(mut o, v) } else { o.push_str("E") }
+        o.push_byte('|')
+        if doc.as_str(doc.root(), d) is .Some(v) { hex(mut o, std.bytes.of_str(v).view_of()) } else { o.push_str("E") }
+        o.push_byte('|')
+    }
+}
+
+priv fn cw(r: Result<std.json.Cursor, std.json.Bad>, mut o: std.bytes.Bytes) {
+    if r is .Ok(c) {
+        if (try c.raw()) is .Ok(x) { o.push_bytes(x) } else { o.push_str("?") }
+    } else {
+        o.push_str("E")
+    }
+    o.push_byte('|')
+}
+
+/// `[u32 klen][key][json]`: every keyed lookup of the root object.
+pub fn q_j(d: [u8], mut o: std.bytes.Bytes) {
+    let n: u64 = std.bytes.load_u32_le(d, 0).to_u64()
+    let r: Result<str, std.Malformed> = try std.text.from_utf8_slice(d[4..4 + n])
+    let .Ok(k) = r else { return }
+    let s: [u8] = d[4 + n..d.len]
+    cw(try std.json.Cursor.new(s).field(k), mut o)
+    if (try std.json.Cursor.new(s).get_field(k)) is .Ok(x) {
+        if x is .Some(c) { cw(.Ok(c), mut o) } else { o.push_str("N|") }
+    } else {
+        o.push_str("E|")
+    }
+    if (try std.json.Doc.parse_bytes(s)) is .Ok(doc) {
+        if doc.root().get(k) is .Some(x) { o.push_str(x.encode()) } else { o.push_str("N") }
+        o.push_byte('|')
+    } else {
+        o.push_str("E|")
+    }
+    if (try std.json.Value.parse_bytes(s)) is .Ok(v) {
+        if v.get_view(k) is .Some(x) { o.push_str(x.encode()) } else { o.push_str("N") }
+        o.push_byte('|')
+        if v.get_first_view(k) is .Some(x) { o.push_str(x.encode()) } else { o.push_str("N") }
+        o.push_byte('|')
+    } else {
+        o.push_str("E|E|")
+    }
+    let nd: std.json.KeyNeedle = std.json.KeyNeedle.new(k)
+    let c: std.json.Cursor = std.json.Cursor.new(s)
+    loop {
+        match (try c.next_field()) {
+            .Ok(f) => {
+                let .Some(x) = f else { return }
+                if (try x.key_str()) is .Ok(ks) { o.push_str(if ks == k { "1" } else { "0" }) }
+                o.push_str(if x.key_eq(k) { "1" } else { "0" })
+                o.push_str(if nd.eq_raw(x.key_raw) { "1;" } else { "0;" })
+            },
+            .Err(_) => {
+                o.push_str("E")
+                return
+            },
+        }
+    }
+}
+
+/// Concatenated documents through `Cursor.next_doc` and `Pull.next_doc`.
+pub fn q_n(d: [u8], mut o: std.bytes.Bytes) {
+    let c: std.json.Cursor = std.json.Cursor.new(d)
+    loop {
+        match (try c.next_doc()) {
+            .Ok(x) => {
+                let .Some(y) = x else { break }
+                cw(.Ok(y), mut o)
+            },
+            .Err(_) => {
+                o.push_str("E")
+                break
+            },
+        }
+    }
+    o.push_byte('\n')
+    let p: std.json.Pull = std.json.Pull.new(d)
+    loop {
+        match (try p.next_doc()) {
+            .Ok(x) => {
+                if x is .None { break }
+                if (try p.read_raw()) is .Ok(y) {
+                    o.push_bytes(y)
+                    o.push_byte('|')
+                } else {
+                    o.push_str("E")
+                    break
+                }
+            },
+            .Err(_) => {
+                o.push_str("E")
+                break
+            },
+        }
+    }
+}
+
+priv fn cl_stream(d: [u8], op: cbor.Options, k: u64) fails { cbor.Error } {
+    let s: cbor.StreamDecoder = cbor.StreamDecoder.with_options(op)
+    let at: u64 = 0
+    loop {
+        match s.next()? {
+            .Event { .. } => {},
+            .Eof => return,
+            .NeedMore => {
+                if at >= d.len {
+                    s.finish()
+                } else {
+                    let e: u64 = if at + k > d.len { d.len } else { at + k }
+                    s.push(d[at..e])?
+                    at = e
+                }
+            },
+        }
+    }
+}
+
+priv fn cl_skip(d: [u8], op: cbor.Options) fails { cbor.Error } {
+    let r: cbor.Decoder = cbor.Decoder.new(d, op)?
+    r.skip(d)?
+    r.expect_end()?
+}
+
+priv fn cl_doc(d: [u8], op: cbor.Options) fails { cbor.Error } {
+    let doc: cbor.Doc = cbor.Doc.parse_with(d, op)?
+    let _ = doc.node_count()
+}
+
+priv fn cl_e(r: Result<(), cbor.Error>, mut o: std.bytes.Bytes) {
+    match r {
+        .Ok(_) => o.push_str("ok;"),
+        .Err(e) => o.push_str("${e.at} ${e.fault};"),
+    }
+}
+
+/// `n = depth * 10^6 + items * 10^3 + max_string`.
+pub fn l_c(n: u64, d: [u8], mut o: std.bytes.Bytes) {
+    let op: cbor.Options = cbor.Options { max_depth: n / 1_000_000, max_items: n / 1000 % 1000, max_string_bytes: n % 1000 }
+    let oq: cbor.Options = cbor.Options { max_depth: n / 1_000_000, max_items: n / 1000 % 1000, max_string_bytes: n % 1000, reject_duplicate_keys: true }
+    cl_e(try cbor.validate(d, op), mut o)
+    cl_e(try cl_doc(d, op), mut o)
+    cl_e(try cl_skip(d, op), mut o)
+    cl_e(try cl_stream(d, op, 1), mut o)
+    cl_e(try cl_stream(d, op, 10000), mut o)
+    cl_e(try cbor.validate(d, oq), mut o)
+    cl_e(try cl_doc(d, oq), mut o)
+    cl_e(try cl_skip(d, oq), mut o)
+    cl_e(try cl_stream(d, oq, 1), mut o)
+    cl_e(try cl_stream(d, oq, 10000), mut o)
+}
+
+priv fn ml_e(r: Result<(), msgpack.Error>, mut o: std.bytes.Bytes) {
+    match r {
+        .Ok(_) => o.push_str("ok;"),
+        .Err(e) => o.push_str("${e.at} ${e.fault};"),
+    }
+}
+
+priv fn ml_doc(d: [u8], op: msgpack.Options) fails { msgpack.Error } {
+    let doc: msgpack.Doc = msgpack.Doc.decode_with(d, op)?
+    let _ = doc.node_count()
+}
+
+priv fn ml_val(d: [u8], op: msgpack.Options) fails { msgpack.Error } {
+    let doc: msgpack.Value = msgpack.decode_value_with(d, op)?
+    let _ = doc.is_nil()
+}
+
+priv fn ml_frame(d: [u8], op: msgpack.Options, n: u64, mut o: std.bytes.Bytes) {
+    let f: msgpack.Framer = msgpack.Framer.with_options(msgpack.FramerOptions { decode: op })
+    let at: u64 = 0
+    while at < d.len {
+        let e: u64 = if at + n > d.len { d.len } else { at + n }
+        let c: [u8] = d[at..e]
+        while c.len > 0 {
+            match f.feed(c) {
+                .Value { consumed, .. } => { c = c[consumed..c.len] },
+                .Invalid { at: p, fault } => {
+                    o.push_str("${p} ${fault};")
+                    return
+                },
+                _ => break,
+            }
+        }
+        at = e
+    }
+    match f.finish() {
+        .Invalid { at: p, fault } => o.push_str("${p} ${fault};"),
+        _ => o.push_str("ok;"),
+    }
+}
+
+/// `n = depth * 10^6 + elements * 10^3 + per-kind cap`.
+pub fn l_m(n: u64, d: [u8], mut o: std.bytes.Bytes) {
+    let k: u32 = (n % 1000).to_u32()
+    let op: msgpack.Options = msgpack.Options {
+        max_depth: (n / 1_000_000).to_u32(),
+        max_elements: (n / 1000 % 1000).to_u32(),
+        max_array_len: k,
+        max_map_len: k,
+        max_string_bytes: k,
+        max_binary_bytes: k,
+        max_ext_bytes: k,
+    }
+    ml_e(try msgpack.validate_with(d, op), mut o)
+    ml_e(try ml_doc(d, op), mut o)
+    ml_e(try ml_val(d, op), mut o)
+    ml_frame(d, op, 1, mut o)
+    ml_frame(d, op, 100000, mut o)
+}
+
+/// `n = depth`.
+pub fn l_j(n: u64, d: [u8], mut o: std.bytes.Bytes) {
+    if (try std.json.Doc.parse_bytes_with(d, std.json.ParseOptions { max_depth: n })) is .Ok(_) { o.push_str("ok;") } else { o.push_str("E;") }
+    for k in [1u64, 100000] {
+        let f: std.json.Framer = std.json.Framer.with_options(std.json.FramerOptions { max_depth: n })
+        let at: u64 = 0
+        let bad: bool = false
+        while at < d.len && !bad {
+            let e: u64 = if at + k > d.len { d.len } else { at + k }
+            match f.feed(d[at..e]) {
+                .Value { .. } | .NeedMore | .Eof => {},
+                _ => { bad = true },
+            }
+            at = e
+        }
+        o.push_str(if bad { "E;" } else { "ok;" })
+    }
+    if n == 128 {
+        if (try std.json.Value.parse_bytes(d)) is .Ok(_) { o.push_str("ok;") } else { o.push_str("E;") }
+        if (try std.json.Cursor.new(d).raw()) is .Ok(_) { o.push_str("ok;") } else { o.push_str("E;") }
+        let pl: std.json.Pull = std.json.Pull.new(d)
+        if (try pl.read_raw()) is .Ok(_) { o.push_str("ok;") } else { o.push_str("E;") }
+        if (try std.json.format_pretty(std.text.from_utf8_lossy(d))) is .Ok(_) { o.push_str("ok;") } else { o.push_str("E;") }
+    }
+}

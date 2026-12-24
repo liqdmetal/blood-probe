@@ -1,0 +1,120 @@
+namespace pr_serial
+
+priv fn c_err(e: cbor.Error, mut o: std.bytes.Bytes) { o.push_str("ERR ${e.at} ${e.fault}") }
+
+priv fn c_ev(e: cbor.Event, b: [u8], mut o: std.bytes.Bytes) {
+    match e {
+        .Bytes { start, len } => {
+            o.push_str("Bytes ")
+            hex(mut o, b[start..start + len])
+        },
+        .Text { start, len } => {
+            o.push_str("Text ")
+            hex(mut o, b[start..start + len])
+        },
+        _ => o.push_str("${e}"),
+    }
+    o.push_byte('\n')
+}
+
+priv fn c_opts(n: u64) -> cbor.Options {
+    cbor.Options {
+        allow_indefinite: (n & 1) == 0,
+        require_canonical: (n & 2) != 0,
+        require_sorted_keys: (n & 4) != 0,
+        reject_duplicate_keys: (n & 8) != 0,
+        allow_trailing: (n & 16) != 0,
+    }
+}
+
+priv fn c_push(r: Result<Vec<u8>, cbor.Error>, mut o: std.bytes.Bytes) {
+    match r {
+        .Ok(v) => o.push_bytes(v.view_of()),
+        .Err(e) => c_err(e, mut o),
+    }
+}
+
+priv fn c_det(d: [u8], op: cbor.Options) -> Vec<u8> fails { cbor.Error } {
+    let doc: cbor.Doc = cbor.Doc.parse_with(d, op)?
+    doc.encode_deterministic(d)?
+}
+
+priv fn c_doc(d: [u8], op: cbor.Options) -> Vec<u8> fails { cbor.Error } {
+    let doc: cbor.Doc = cbor.Doc.parse_with(d, op)?
+    doc.encode(d)
+}
+
+priv fn c_val(d: [u8], op: cbor.Options) -> Vec<u8> fails { cbor.Error } {
+    cbor.encode(cbor.decode_with(d, op)?)?
+}
+
+priv fn c_vdet(d: [u8], op: cbor.Options) -> Vec<u8> fails { cbor.Error } {
+    cbor.encode_deterministic(cbor.decode_with(d, op)?)?
+}
+
+priv fn c_stream(d: [u8], n: u64, op: cbor.Options, mut o: std.bytes.Bytes) fails { cbor.Error } {
+    let s: cbor.StreamDecoder = cbor.StreamDecoder.with_options(op)
+    let at: u64 = 0
+    loop {
+        match s.next()? {
+            .Event { event } => c_ev(event, s.buffer(), mut o),
+            .Eof => return,
+            .NeedMore => {
+                if at >= d.len {
+                    s.finish()
+                } else {
+                    let e: u64 = if at + n > d.len { d.len } else { at + n }
+                    s.push(d[at..e])?
+                    at = e
+                }
+            },
+        }
+    }
+}
+
+priv fn c_pull(d: [u8], op: cbor.Options, mut o: std.bytes.Bytes) fails { cbor.Error } {
+    let r: cbor.Decoder = cbor.Decoder.new(d, op)?
+    while !r.is_empty() {
+        c_ev(r.next(d)?, d, mut o)
+    }
+}
+
+priv fn c_skip(d: [u8], op: cbor.Options) -> u64 fails { cbor.Error } {
+    let r: cbor.Decoder = cbor.Decoder.new(d, op)?
+    r.skip(d)?
+    r.expect_end()?
+    r.at()
+}
+
+pub fn c_run(sub: u8, n: u64, d: [u8], mut o: std.bytes.Bytes) {
+    match sub {
+        'v' => c_push(try c_val(d, c_opts(n)), mut o),
+        'd' => c_push(try c_doc(d, c_opts(n)), mut o),
+        'D' => c_push(try c_det(d, c_opts(n)), mut o),
+        'V' => c_push(try c_vdet(d, c_opts(n)), mut o),
+        'k' => {
+            match (try cbor.validate(d, c_opts(n))) {
+                .Ok(_) => o.push_str("ok"),
+                .Err(e) => c_err(e, mut o),
+            }
+        },
+        'j' => {
+            match (try c_skip(d, c_opts(n))) {
+                .Ok(_) => o.push_str("ok"),
+                .Err(e) => c_err(e, mut o),
+            }
+        },
+        's' => {
+            match (try c_stream(d, n / 100, c_opts(n % 100), mut o)) {
+                .Ok(_) => o.push_str("ok"),
+                .Err(e) => c_err(e, mut o),
+            }
+        },
+        _ => {
+            match (try c_pull(d, c_opts(n), mut o)) {
+                .Ok(_) => o.push_str("ok"),
+                .Err(e) => c_err(e, mut o),
+            }
+        },
+    }
+}

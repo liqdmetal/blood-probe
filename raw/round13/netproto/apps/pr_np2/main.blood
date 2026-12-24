@@ -1,0 +1,346 @@
+namespace pr_np2
+
+fn hx(s: str) -> Vec<u8> { std.enc.hex_decode_vec(s) ?? [] }
+fn hs(s: str) -> str { std.bytes.to_str(hx(s).view_of()) ?? "BADUTF" }
+fn ph(mut o: str, b: [u8]) { std.enc.push_hex(mut o, b, b.len()) }
+fn nums(s: str) -> Vec<u64> {
+    let v: Vec<u64> = []
+    for p in s.split(",") {
+        let at: u64 = 0
+        let n: u64 = std.bytes.parse_u64(p, 10, mut at) ?? continue
+        v.push(n)
+    }
+    v
+}
+
+fn sv(v: redis.Value, mut o: str) {
+    match v {
+        .Null => o.push("N"),
+        .SimpleString(s) => { o.push("+"); ph(mut o, s) },
+        .SimpleError(e) => { o.push("-"); ph(mut o, e.raw) },
+        .Int(n) => { o.push(":"); std.text.push_i64(mut o, n) },
+        .Bulk(b) => { o.push("$"); ph(mut o, b.view_of()) },
+        .Array(xs) => { o.push("*("); for x in xs { sv(x, mut o); o.push(" ") }; o.push(")") },
+        .Set(xs) => { o.push("~("); for x in xs { sv(x, mut o); o.push(" ") }; o.push(")") },
+        .Push(xs) => { o.push(">("); for x in xs { sv(x, mut o); o.push(" ") }; o.push(")") },
+        .Bool(b) => o.push(if b { "#t" } else { "#f" }),
+        .Double(x) => { o.push(","); if x != x { o.push("nan") } else { o.push_u64(x.to_bits()) } },
+        .BigNumber(s) => { o.push("("); ph(mut o, s) },
+        .BulkError(e) => { o.push("!"); ph(mut o, e.raw) },
+        .Verbatim(x) => { o.push("="); ph(mut o, x.raw_bytes()) },
+        .Map(es) => { o.push("%("); for e in es { sv(e.key, mut o); o.push("="); sv(e.value, mut o); o.push(" ") }; o.push(")") },
+        .Attributed(vs) => for a in vs { o.push("|("); for e in a.attrs { sv(e.key, mut o); o.push("="); sv(e.value, mut o); o.push(" ") }; o.push(")"); sv(a.value, mut o) },
+    }
+}
+fn rerr(e: redis.Error) -> str {
+    match e {
+        .Protocol(p) => match p {
+            .InvalidTypePrefix(_) => "InvalidTypePrefix",
+            _ => { let z: str = ""; std.Show.show(p, mut z); z },
+        },
+        _ => "OTHER",
+    }
+}
+
+fn wire(s: str) -> Vec<http.H2Field> {
+    let v: Vec<http.H2Field> = []
+    if s == "" { return v }
+    for p in s.split(";") {
+        let kv: Vec<str> = p.split(":")
+        v.push(http.H2Field { name: hx(kv[0]), value: hx(kv[1]) })
+    }
+    v
+}
+fn gst(s: grpc.Status, mut o: str) {
+    o.push("ST"); o.push_u64(s.code.to_u8().to_u64())
+}
+
+struct Ech { notes: u64 }
+impl jsonrpc.Handler for Ech {
+    fn call(mut h: Self, req: jsonrpc.RequestView, mut out: jsonrpc.ResultWriter) fails { jsonrpc.RpcError } {
+        if req.method_eq("fail") {
+            out.i64(12345)
+            fail jsonrpc.RpcError { code: 7i32, message: "bad \"x\"", data: .Some("[1]") }
+        }
+        if req.method_eq("none") { return }
+        let m: str = req.method_str() catch { _ => fail jsonrpc.RpcError.internal_error("m") }
+        let arr: Vec<str> = [move m, if req.has_params { std.bytes.to_str(req.params_raw) ?? "BADP" } else { "-" }]
+        out.value<Vec<str>>(arr)
+    }
+    fn notify(mut h: Self, req: jsonrpc.RequestView) { h.notes += 1 }
+}
+fn sid(i: jsonrpc.Id, mut o: str) {
+    match i {
+        .Int { value } => { o.push("i"); std.text.push_i64(mut o, value) },
+        .Str { value } => { o.push("s"); ph(mut o, value) },
+        .Null => o.push("n"),
+    }
+}
+fn sop(p: Option<str>, mut o: str) { match p { .Some(x) => { o.push(" ="); ph(mut o, x) }, .None => o.push(" ~") } }
+fn sresp(r: jsonrpc.Response, mut o: str) {
+    o.push("P "); sid(r.id, mut o)
+    match r.outcome {
+        .Result { raw } => { o.push(" R"); ph(mut o, raw) },
+        .Error { error } => { o.push(" E"); std.text.push_i64(mut o, error.code.to_i64()); o.push(","); ph(mut o, error.message); sop(error.data, mut o) },
+    }
+}
+
+fn pgmsg(m: pg.BackendMsg, mut o: str) {
+    match m {
+        .AuthOk => o.push("AuthOk"), .AuthCleartext => o.push("AuthClear"),
+        .AuthMd5 { salt } => { o.push("Md5 "); ph(mut o, salt) },
+        .AuthSasl { mechanisms } => { o.push("Sasl"); for x in mechanisms { o.push(" "); ph(mut o, x) } },
+        .AuthSaslContinue { data } => { o.push("SCont "); ph(mut o, data.view_of()) },
+        .AuthSaslFinal { data } => { o.push("SFin "); ph(mut o, data.view_of()) },
+        .AuthUnknown(c) => { o.push("AuthU "); o.push_u64(c.to_u64()) },
+        .ParameterStatus { name, value } => { o.push("PS "); ph(mut o, name); o.push(" "); ph(mut o, value) },
+        .BackendKeyData { pid, secret_key } => { o.push("KD "); o.push_u64(pid.to_u64()); o.push(" "); o.push_u64(secret_key.to_u64()) },
+        .ReadyForQuery { status } => o.push(match status { .Idle => "Z I", .InTx => "Z T", .Failed => "Z E" }),
+        .RowDescription { fields } => {
+            o.push("T")
+            for f in fields {
+                o.push(" "); ph(mut o, f.name); o.push(","); o.push_u64(f.table_oid.to_u64()); o.push(",")
+                std.text.push_i64(mut o, f.col_attr.to_i64()); o.push(","); o.push_u64(f.type_oid.to_u64()); o.push(",")
+                std.text.push_i64(mut o, f.type_size.to_i64()); o.push(","); std.text.push_i64(mut o, f.type_mod.to_i64())
+                o.push(","); o.push_u64(f.format.to_u64())
+            }
+        },
+        .DataRow { values } => { o.push("D"); for v in values { match v { .None => o.push(" ~"), .Some(b) => { o.push(" ="); ph(mut o, b.view_of()) } } } },
+        .CommandComplete { tag } => { o.push("C "); ph(mut o, tag); o.push(" "); std.text.push_i64(mut o, pg.parse_command_tag_rows(tag)) },
+        .ErrorResponse(e) => { o.push("E"); perr(e, mut o) },
+        .NoticeResponse(e) => { o.push("N"); perr(e, mut o) },
+        .NotificationResponse { pid, channel, payload } => { o.push("A "); o.push_u64(pid.to_u64()); o.push(" "); ph(mut o, channel); o.push(" "); ph(mut o, payload) },
+        .CopyInResponse { format, col_formats } => { o.push("G "); o.push_u64(format.to_u64()); for c in col_formats { o.push(" "); o.push_u64(c.to_u64()) } },
+        .CopyOutResponse { format, col_formats } => { o.push("H "); o.push_u64(format.to_u64()); for c in col_formats { o.push(" "); o.push_u64(c.to_u64()) } },
+        .CopyData { data } => { o.push("d "); ph(mut o, data.view_of()) },
+        .Unknown { tag } => { o.push("U "); o.push_u64(tag.to_u64()) },
+        _ => o.push("simple"),
+    }
+}
+fn perr(e: pg.ServerError, mut o: str) {
+    for s in [e.severity.clone(), e.code.clone(), e.message.clone(), e.detail.clone(), e.hint.clone(), e.schema.clone(), e.table.clone(), e.column.clone(), e.constraint.clone()] { o.push(" "); ph(mut o, s) }
+    o.push(" "); o.push_u64(e.position.to_u64())
+}
+fn bnd(b: pg.Bound<str>, mut o: str) {
+    match b { .Unbounded => o.push("U"), .Inclusive(v) => { o.push("I"); ph(mut o, v) }, .Exclusive(v) => { o.push("X"); ph(mut o, v) } }
+}
+
+fn ptx(p: pg.Param) -> str { match p.bytes { .Some(b) => std.bytes.to_str(b.view_of()) ?? "?", .None => "NULL" } }
+
+fn pval(k: str, s: str, mut o: str) fails { pg.Error } {
+    if k == "ta" {
+        let v = pg.decode_text_array(s)?
+        for x in v { match x { .None => o.push(" ~"), .Some(t) => { o.push(" ="); ph(mut o, t) } } }
+        o.push("|"); ph(mut o, pg.encode_text_array(v.view_of()))
+    } else if k == "ia" {
+        let v = pg.decode_int_array(s)?
+        for x in v { o.push(" "); std.text.push_i64(mut o, x) }
+        o.push("|"); ph(mut o, pg.encode_int_array(v.view_of()))
+    } else if k == "by" {
+        ph(mut o, pg.decode_bytea_text(s)?.view_of())
+    } else if k == "i2" { std.text.push_i64(mut o, pg.decode_i16(s)?.to_i64())
+    } else if k == "i4" { std.text.push_i64(mut o, pg.decode_i32(s)?.to_i64())
+    } else if k == "i8" { std.text.push_i64(mut o, pg.decode_i64(s)?)
+    } else if k == "f8" { let x = pg.decode_f64(s)?; if x != x { o.push("nan") } else { o.push_u64(x.to_bits()) }
+    } else if k == "f4" { let x = pg.decode_f32(s)?; if x != x { o.push("nan") } else { o.push_u64(x.to_f64().to_bits()) }
+    } else if k == "nu" { o.push(pg.Numeric.parse(s)?.to_text())
+    } else if k == "da" { let d = pg.Date.parse(s)?; std.text.push_i64(mut o, d.days.to_i64()); o.push(" "); o.push(d.to_text())
+    } else if k == "dd" { let d = pg.Date.from_days(std.num.parse_i32(s) catch { _ => 0i32 }); o.push(ptx(d.to_param())); o.push("|"); o.push(d.to_text())
+    } else if k == "ts" { let t = pg.Timestamptz.parse(s)?; std.text.push_i64(mut o, t.micros); o.push(" "); o.push(t.to_text())
+    } else if k == "tm" { let t = pg.Timestamptz.from_micros(std.num.parse_i64(s) catch { _ => 0i64 }); o.push(ptx(t.to_param())); o.push("|"); o.push(t.to_text())
+    } else if k == "uu" { o.push(pg.Uuid.parse(s)?.to_text())
+    } else if k == "js" { o.push("ok "); ph(mut o, pg.Jsonb.parse(s)?.to_text())
+    } else if k == "rg" {
+        let r = pg.decode_range_raw(s)?
+        match r { .Empty => o.push("empty"), .Bounded { lower, upper } => { bnd(lower, mut o); o.push(" "); bnd(upper, mut o) } }
+        o.push("|"); ph(mut o, pg.encode_range_raw(r))
+    }
+}
+
+fn run(f: Vec<str>, mut o: str) {
+    let m: str = f[0].clone()
+    if m == "RD" {
+        let l = nums(f[1]); let a = hx(f[2]); let cs = nums(f[3])
+        let lim = redis.Limits { max_depth: l[0], max_bulk_len: l[1], max_aggregate_len: l[2], max_frame_bytes: l[3], max_line_len: l[4] }
+        // whole
+        let p: u64 = 0
+        while p < a.len() {
+            match (try redis.decode_one_with(a.view_of()[p..a.len()], lim)) {
+                .Ok(r) => match r { .Some((v, n)) => { sv(v, mut o); o.push(";"); p += n }, .None => { o.push("MORE"); break } },
+                .Err(e) => { o.push("ERR "); o.push(rerr(e)); break },
+            }
+        }
+        // value chunks
+        o.push("\t")
+        let d = redis.Decoder.with_limits(lim)
+        let pos: u64 = 0
+        let bad = false
+        for c in cs {
+            if bad { break }
+            while pos < c {
+                match (try d.decode_value(a.view_of()[0..c], mut pos)) {
+                    .Ok(r) => match r { .Some(v) => { sv(v, mut o); o.push(";") }, .None => { if pos < c { o.push("STUCK"); bad = true }; break } },
+                    .Err(e) => { o.push("ERR "); o.push(rerr(e)); bad = true; break },
+                }
+            }
+        }
+        o.push("\t")
+        let d2 = redis.Decoder.with_limits(lim)
+        let tape = redis.RespTape.new()
+        pos = 0; bad = false
+        let base: u64 = 0
+        for c in cs {
+            if bad { break }
+            let chunk = a.view_of()[base..c]
+            let q: u64 = 0
+            while q < chunk.len() {
+                match (try d2.decode_tape(chunk, mut q, mut tape)) {
+                    .Ok(r) => match r { .Complete(root) => {
+                        match (try tape.to_value(root)) { .Ok(v) => sv(v, mut o), .Err(_) => o.push("TV") }
+                        o.push(";") }, .NeedMore => { if q < chunk.len() { o.push("STUCK"); bad = true }; break } },
+                    .Err(e) => { o.push("ERR "); o.push(rerr(e)); bad = true; break },
+                }
+            }
+            base = c
+        }
+    } else if m == "RE" {
+        let a = hx(f[1])
+        let v = redis.decode_one(a.view_of()) catch { _ => .None }
+        match v {
+            .Some((x, _)) => {
+                for p in [redis.Protocol.Resp3, redis.Protocol.Resp2] {
+                    let out = std.bytes.Bytes.new()
+                    let ok = try { redis.encode_value(mut out, x, p)?; true } catch { _ => false }
+                    if ok { ph(mut o, out.view_of()) } else { o.push("UNS") }
+                    o.push(" ")
+                }
+            },
+            .None => o.push("ERR"),
+        }
+    } else if m == "RC" {
+        let args: Vec<str> = []
+        for i in 1..f.len() { args.push(hs(f[i])) }
+        let out = std.bytes.Bytes.new()
+        redis.encode_cmd_strs(mut out, args.view_of()); ph(mut o, out.view_of()); o.push(" ")
+        let o2 = std.bytes.Bytes.new()
+        let n = args.len()
+        if n == 1 { redis.encode_cmd1(mut o2, args[0]) } else if n == 2 { redis.encode_cmd2(mut o2, args[0], args[1]) }
+        else if n == 3 { redis.encode_cmd3(mut o2, args[0], args[1], args[2]) } else if n == 4 { redis.encode_cmd4(mut o2, args[0], args[1], args[2], args[3]) }
+        else { redis.encode_cmd_strs(mut o2, args.view_of()) }
+        ph(mut o, o2.view_of())
+    } else if m == "RU" {
+        match (try redis.Config.from_url(hs(f[1]))) {
+            .Ok(c) => { for s in [c.host.clone(), c.username.clone(), c.password.clone(), c.client_name.clone()] { ph(mut o, s); o.push(" ") }; o.push_u64(c.port.to_u64()); o.push(" "); o.push_u64(c.db.to_u64()) },
+            .Err(_) => o.push("ERR"),
+        }
+    } else if m == "PU" {
+        match (try pg.Config.from_url(hs(f[1]))) {
+            .Ok(c) => { for s in [c.host.clone(), c.user.clone(), c.password.clone(), c.database.clone(), c.application_name.clone(), c.options.clone()] { ph(mut o, s); o.push(" ") }; o.push_u64(c.port.to_u64()) },
+            .Err(_) => o.push("ERR"),
+        }
+    } else if m == "GM" {
+        let a = hx(f[1])
+        ph(mut o, grpc.decode_status_message(a.view_of())); o.push(" ")
+        ph(mut o, grpc.encode_status_message(std.text.from_utf8_lossy(a.view_of())))
+    } else if m == "GT" {
+        match grpc.parse_timeout_wire(hs(f[1])) { .Some(n) => o.push_u64(n), .None => o.push("ERR") }
+    } else if m == "GS" {
+        for n in nums(f[1]) { o.push(grpc.format_timeout_wire(n)) }
+    } else if m == "GF" {
+        let a = hx(f[1]); let cs = nums(f[2])
+        let gz: grpc.Compression = if f[3] == "g" { .Gzip } else { .Identity }
+        let d = grpc.Deframer.new(gz, grpc.EnvelopeLimits.default())
+        let out: Vec<Vec<u8>> = []
+        let base: u64 = 0; let bad = false
+        for c in cs {
+            match (try d.feed(a.view_of()[base..c], mut out)) { .Ok(_) => (), .Err(s) => { gst(s, mut o); bad = true } }
+            if bad { break }
+            base = c
+        }
+        if !bad { match (try d.finish()) { .Ok(_) => o.push("FIN"), .Err(s) => gst(s, mut o) } }
+        for x in out { o.push(" "); ph(mut o, x.view_of()) }
+    } else if m == "GE" {
+        let a = hx(f[1])
+        match (try grpc.frame_message(a.view_of(), if f[2] == "g" { .Gzip } else { .Identity }, grpc.EnvelopeLimits.default())) { .Ok(v) => ph(mut o, v.view_of()), .Err(s) => gst(s, mut o) }
+    } else if m == "GB" {
+        match (try grpc.Metadata.from_wire(wire(f[1]))) {
+            .Ok(md) => {
+                o.push_u64(md.len())
+                for i in 2..f.len() {
+                    let k = hs(f[i])
+                    o.push(" |")
+                    if k.ends_with("-bin") { for b in md.get_all_bin(k) { o.push(" "); ph(mut o, b.view_of()) } }
+                    else { for b in md.get_all(k) { o.push(" "); ph(mut o, b) } }
+                }
+            },
+            .Err(s) => gst(s, mut o),
+        }
+    } else if m == "GA" {
+        let md = grpc.Metadata.new()
+        let k = hs(f[1]); let v = hx(f[2])
+        match (try md.append_bytes(k, v.view_of())) {
+            .Ok(_) => for h in grpc.response_headers(.Identity, move md) { o.push(" "); ph(mut o, h.name.view_of()); o.push(":"); ph(mut o, h.value.view_of()) },
+            .Err(s) => gst(s, mut o),
+        }
+    } else if m == "GQ" {
+        match (try grpc.parse_request_headers(wire(f[1]))) {
+            .Ok(h) => {
+                ph(mut o, h.path); o.push(if h.accepts_gzip { " g " } else { " i " }); o.push(if h.encoding is .Gzip { "G " } else { "I " })
+                match h.timeout_ns { .Some(n) => o.push_u64(n), .None => o.push("-") }
+                o.push(" "); o.push_u64(h.metadata.len())
+            },
+            .Err(s) => gst(s, mut o),
+        }
+    } else if m == "GR" {
+        match (try grpc.parse_trailers(wire(f[1]))) {
+            .Ok(t) => { let s = t.status_or_fallback(200); gst(s, mut o); o.push(" "); ph(mut o, s.message) },
+            .Err(s) => { o.push("ERR "); gst(s, mut o) },
+        }
+    } else if m == "JS" {
+        let s = jsonrpc.Server.new<Ech>(Ech { notes: 0 })
+        let a = hx(f[1])
+        match s.handle_bytes(a.view_of()) { .Some(b) => ph(mut o, b.view_of()), .None => o.push("-") }
+        o.push(" "); o.push_u64(s.handler().notes)
+    } else if m == "JM" {
+        let a = hx(f[1])
+        match (try jsonrpc.parse_message_bytes(a.view_of())) {
+            .Ok(x) => {
+                match x {
+                    .Request { request } => { o.push("Q "); sid(request.id, mut o); o.push(" "); ph(mut o, request.method); sop(request.params, mut o) },
+                    .Notification { notification } => { o.push("N "); ph(mut o, notification.method); sop(notification.params, mut o) },
+                    .Response { response } => sresp(response, mut o),
+                }
+                o.push("|"); ph(mut o, jsonrpc.encode_message(x) catch { _ => "FAILENC" })
+            },
+            .Err(e) => { o.push("ERR "); std.text.push_i64(mut o, e.code.to_i64()) },
+        }
+    } else if m == "JP" {
+        let a = hx(f[1])
+        match (try jsonrpc.parse_response_packet_bytes(a.view_of())) {
+            .Ok(x) => match x {
+                .Single { response } => sresp(response, mut o),
+                .Batch { responses } => { o.push("["); for r in responses { sresp(r, mut o); o.push(";") } },
+            },
+            .Err(e) => { o.push("ERR "); std.text.push_i64(mut o, e.code.to_i64()) },
+        }
+    } else if m == "PB" {
+        let a = hx(f[1])
+        match (try pg.decode_backend(a[0], a.view_of()[1..a.len()])) { .Ok(x) => pgmsg(x, mut o), .Err(_) => o.push("ERR") }
+    } else if m == "PV" {
+        let r: str = ""
+        match (try pval(f[1], hs(f[2]), mut r)) { .Ok(_) => o.push(r), .Err(_) => o.push("ERR") }
+    } else { o.push("??") }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        std.bytes.each_line(s, mut o) { ln, mut out =>
+            let t: str = std.bytes.to_str(ln) ?? ""
+            let r: str = ""
+            run(t.split("\t"), mut r)
+            out.push_str(r)
+            out.push_byte('\n')
+        }
+    }?
+    0
+}

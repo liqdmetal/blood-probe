@@ -1,0 +1,7 @@
+Package {
+    name: "pr_f32cos"
+    src: "."
+    entry: "pr_f32cos.main"
+    ffi: Ffi {}
+    deps: []
+}

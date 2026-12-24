@@ -1,0 +1,7 @@
+Package {
+    name: "pr_graph"
+    src: "."
+    entry: "pr_graph.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "graph" }]
+}

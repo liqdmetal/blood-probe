@@ -1,0 +1,7 @@
+Package {
+    name: "pr_ext"
+    src: "."
+    entry: "pr_ext.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "decimal" }]
+}

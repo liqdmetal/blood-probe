@@ -1,0 +1,7 @@
+Package {
+    name: "pr_luagc"
+    src: "."
+    entry: "pr_luagc.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "lua" }]
+}

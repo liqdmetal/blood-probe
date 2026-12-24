@@ -1,0 +1,14 @@
+Package {
+    name: "pr_np2"
+    src: "."
+    entry: "pr_np2.main"
+    ffi: Ffi {}
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+    deps: [
+        Dep { name: "http", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "grpc", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "redis", caps: [.Clock, .Fs, .Net, .Random] }
+        Dep { name: "pg", caps: [.Clock, .Fs, .Net, .Random] }
+        Dep { name: "jsonrpc", caps: [] }
+    ]
+}

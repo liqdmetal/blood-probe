@@ -1,0 +1,12 @@
+/// Repro.
+namespace pr_f32cos
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { _s, mut o =>
+        let c1 = std.f32.from_bits(0x4017_39c6).cos()
+        let c2 = std.f32.from_bits(0x5b08_07a8).cos()
+        let s1 = std.f32.from_bits(0x4769_9f50).sin()
+        o.push_str("cos(2.3629012) = $c1\ncos(3.8289015e16) = $c2\nsin(59807.312) = $s1\n")
+    }?
+    0
+}

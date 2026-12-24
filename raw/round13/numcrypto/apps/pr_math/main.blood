@@ -1,0 +1,114 @@
+/// Probe.
+namespace pr_math
+
+fn f(op: u64, x: f64, y: f64, z: f64) -> f64 {
+    if op == 0 { return x.sin() }
+    if op == 1 { return x.cos() }
+    if op == 2 { return x.tan() }
+    if op == 3 { return x.asin() }
+    if op == 4 { return x.acos() }
+    if op == 5 { return x.atan() }
+    if op == 6 { return x.exp() }
+    if op == 7 { return x.expm1() }
+    if op == 8 { return x.exp2() }
+    if op == 9 { return x.ln() }
+    if op == 10 { return x.log1p() }
+    if op == 11 { return x.log2() }
+    if op == 12 { return x.log10() }
+    if op == 13 { return x.sinh() }
+    if op == 14 { return x.cosh() }
+    if op == 15 { return x.tanh() }
+    if op == 16 { return x.cbrt() }
+    if op == 17 { return x.erf() }
+    if op == 18 { return x.erfc() }
+    if op == 19 { return x.round() }
+    if op == 20 { return x.round_ties_even() }
+    if op == 21 { return x.floor() }
+    if op == 22 { return x.ceil() }
+    if op == 23 { return x.trunc() }
+    if op == 24 { return x.sqrt() }
+    if op == 40 { return x.pow(y) }
+    if op == 41 { return x.atan2(y) }
+    if op == 42 { return x.hypot(y) }
+    if op == 43 { return x.rem_euclid(y) }
+    if op == 44 { return x.min(y) }
+    if op == 45 { return x.max(y) }
+    if op == 46 { return x.minimum(y) }
+    if op == 47 { return x.maximum(y) }
+    if op == 60 { return x.fma(y, z) }
+    if op == 61 {
+        let (s, _c) = x.sin_cos()
+        return s
+    }
+    if op == 62 {
+        let (_s, c) = x.sin_cos()
+        return c
+    }
+    0.0
+}
+
+fn g(op: u64, x: f32, y: f32, z: f32) -> f32 {
+    if op == 0 { return x.sin() }
+    if op == 1 { return x.cos() }
+    if op == 2 { return x.tan() }
+    if op == 3 { return x.asin() }
+    if op == 4 { return x.acos() }
+    if op == 5 { return x.atan() }
+    if op == 6 { return x.exp() }
+    if op == 7 { return x.expm1() }
+    if op == 8 { return x.exp2() }
+    if op == 9 { return x.ln() }
+    if op == 10 { return x.log1p() }
+    if op == 11 { return x.log2() }
+    if op == 12 { return x.log10() }
+    if op == 13 { return x.sinh() }
+    if op == 14 { return x.cosh() }
+    if op == 15 { return x.tanh() }
+    if op == 16 { return x.cbrt() }
+    if op == 17 { return x.erf() }
+    if op == 18 { return x.erfc() }
+    if op == 19 { return x.round() }
+    if op == 20 { return x.round_ties_even() }
+    if op == 21 { return x.floor() }
+    if op == 22 { return x.ceil() }
+    if op == 23 { return x.trunc() }
+    if op == 24 { return x.sqrt() }
+    if op == 40 { return x.pow(y) }
+    if op == 41 { return x.atan2(y) }
+    if op == 42 { return x.hypot(y) }
+    if op == 43 { return x.rem_euclid(y) }
+    if op == 44 { return x.min(y) }
+    if op == 45 { return x.max(y) }
+    if op == 46 { return x.minimum(y) }
+    if op == 47 { return x.maximum(y) }
+    if op == 60 { return x.fma(y, z) }
+    if op == 61 {
+        let (s, _c) = x.sin_cos()
+        return s
+    }
+    if op == 62 {
+        let (_s, c) = x.sin_cos()
+        return c
+    }
+    0.0
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        let op = std.bytes.load_u64_le(s, 0)
+        let w = std.bytes.load_u64_le(s, 8)
+        let at: u64 = 16
+        while at + 24 <= s.len {
+            let a = std.bytes.load_u64_le(s, at)
+            let b = std.bytes.load_u64_le(s, at + 8)
+            let c = std.bytes.load_u64_le(s, at + 16)
+            if w == 64 {
+                o.push_u64_le(f(op, std.f64.from_bits(a), std.f64.from_bits(b), std.f64.from_bits(c)).to_bits())
+            } else {
+                o.push_u64_le(g(op, std.f32.from_bits(a.to_u32()), std.f32.from_bits(b.to_u32()), std.f32.from_bits(c.to_u32())).to_bits().to_u64())
+            }
+            at += 24
+        }
+    }?
+    0
+}

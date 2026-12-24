@@ -1,0 +1,7 @@
+Package {
+    name: "pr_simd"
+    src: "."
+    entry: "pr_simd.main"
+    ffi: Ffi {}
+    deps: []
+}

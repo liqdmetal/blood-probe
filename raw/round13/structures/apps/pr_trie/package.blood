@@ -1,0 +1,7 @@
+Package {
+    name: "pr_trie"
+    src: "."
+    entry: "pr_trie.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "trie" }]
+}

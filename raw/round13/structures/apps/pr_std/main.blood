@@ -1,0 +1,273 @@
+/// Probe: std containers.
+namespace pr_std
+
+fn hexv(c: u8) -> u8 { if c <= '9' { c - '0' } else { c - 'a' + 10 } }
+
+fn unhex(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        out.push(hexv(s.byte(i)) * 16 + hexv(s.byte(i + 1)))
+        i += 2
+    }
+    out
+}
+
+fn put_hex(mut o: std.bytes.Bytes, b: [u8]) {
+    let d = "0123456789abcdef"
+    for x in b {
+        o.push_byte(d.byte((x >> 4).to_u64()))
+        o.push_byte(d.byte((x & 15).to_u64()))
+    }
+}
+
+fn put_b(mut o: std.bytes.Bytes, b: bool) { o.push_str(if b { "1" } else { "0" }) }
+
+fn num(s: str) -> u64 { (std.num.parse_u64(s) catch { _ => 0u64 }) }
+
+fn o32(mut o: std.bytes.Bytes, x: Option<u32>) {
+    match x {
+        .Some(v) => o.push_u64(v.to_u64()),
+        .None => o.push_str("-"),
+    }
+}
+
+fn o64(mut o: std.bytes.Bytes, x: Option<u64>) {
+    match x {
+        .Some(v) => o.push_u64(v),
+        .None => o.push_str("-"),
+    }
+}
+
+@overflow(wrap)
+fn mixsum(xs: [u64]) -> u64 {
+    let s: u64 = 0
+    let i: u64 = 0
+    for x in xs {
+        i = i + 1
+        s = s + (x + 1) * i
+    }
+    s
+}
+
+fn kv(mut o: std.bytes.Bytes, p: Option<(u64, u64)>) {
+    match p {
+        .Some(x) => {
+            o.push_u64(x.0)
+            o.push_byte(':')
+            o.push_u64(x.1)
+        },
+        .None => o.push_str("-"),
+    }
+}
+
+fn bound(k: str, v: u64) -> std.Bound<u64> {
+    if k == "i" { .Included(v) } else if k == "e" { .Excluded(v) } else { .Unbounded }
+}
+
+fn nums(t: Vec<str>, from: u64) -> Vec<u64> {
+    let v: Vec<u64> = []
+    for i in from..t.len() { v.push(num(t[i])) }
+    v
+}
+
+fn pl(mut o: std.bytes.Bytes, xs: [u64]) {
+    for x in xs {
+        o.push_u64(x)
+        o.push_byte(',')
+    }
+}
+
+fn i64s(v: Vec<u64>) -> Vec<i64> {
+    let w: Vec<i64> = []
+    for x in v { w.push(x.to_i64()) }
+    w
+}
+
+fn go(s: [u8], mut o: std.bytes.Bytes) {
+    let text = (std.text.from_utf8_slice(s) catch { _ => "" })
+    let m: std.Map<u64, u64> = std.Map.new()
+    let om: std.OrderedMap<str, u64> = std.OrderedMap.new()
+    let bt: std.BTreeMap<u64, u64> = std.BTreeMap.new()
+    let sm: std.SlotMap<u64> = std.SlotMap.new()
+    let keys: Vec<std.SlotMap.Key<u64>> = []
+    let h: std.BinaryHeap<u64> = std.BinaryHeap.new()
+    let d: std.VecDeque<u64> = std.VecDeque.new()
+    let b1 = std.BitSet.new()
+    let b2 = std.BitSet.new()
+    for ln in text.lines() {
+        let t = ln.split(" ")
+        let op = t[0].clone()
+        let a: u64 = if t.len() > 1 { num(t[1]) } else { 0 }
+        let b: u64 = if t.len() > 2 { num(t[2]) } else { 0 }
+        if op == "mi" { o64(mut o, m.replace(a, b)) }
+        else if op == "mp" { let _ = m.put(a, b) }
+        else if op == "mr" { o64(mut o, m.remove(a)) }
+        else if op == "ms" { o64(mut o, m.shift_remove(a)) }
+        else if op == "mg" { o64(mut o, m.lookup(a)) }
+        else if op == "mc" { m.clear() }
+        else if op == "mk" {
+            pl(mut o, m.keys_view())
+            o.push_byte(' ')
+            pl(mut o, m.values_view())
+        } else if op == "oi" { o64(mut o, om.replace(t[1].clone(), b)) }
+        else if op == "or" { o64(mut o, om.remove(t[1])) }
+        else if op == "og" { o64(mut o, om.get_cloned(t[1])) }
+        else if op == "oc" { om.clear() }
+        else if op == "ox" {
+            match (try om.at_index(a)) {
+                .Ok(p) => {
+                    o.push_str(p.0)
+                    o.push_byte(':')
+                    o.push_u64(p.1)
+                },
+                .Err(_) => o.push_str("-"),
+            }
+        } else if op == "ok" {
+            for e in om.entries() {
+                o.push_str(e.0)
+                o.push_byte(':')
+                o.push_u64(e.1)
+                o.push_byte(',')
+            }
+        } else if op == "bi" { o64(mut o, bt.replace(a, b)) }
+        else if op == "br" { o64(mut o, bt.remove(a)) }
+        else if op == "bg" { o64(mut o, bt.get_cloned(a)) }
+        else if op == "bf" { kv(mut o, bt.pop_first()) }
+        else if op == "bl" { kv(mut o, bt.pop_last()) }
+        else if op == "bc" { bt.clear() }
+        else if op == "be" {
+            kv(mut o, bt.first_key_value_cloned())
+            o.push_byte(' ')
+            kv(mut o, bt.last_key_value_cloned())
+            o.push_byte(' ')
+            o.push_u64(bt.len())
+        } else if op == "bx" {
+            for e in bt.range_cloned(bound(t[1], num(t[2])), bound(t[3], num(t[4]))) {
+                o.push_u64(e.0)
+                o.push_byte(':')
+                o.push_u64(e.1)
+                o.push_byte(',')
+            }
+        } else if op == "si" { keys.push(sm.insert(a)) }
+        else if op == "sr" { o64(mut o, sm.remove(keys[a])) }
+        else if op == "sg" {
+            match sm.get_view(keys[a]) {
+                .Some(v) => o.push_u64(v),
+                .None => o.push_str("-"),
+            }
+        } else if op == "sn" { sm.retain { x => x % 3 != 0 } }
+        else if op == "sc" { sm.clear() }
+        else if op == "sv" {
+            let vs = sm.values_view().to_vec()
+            vs.sort()
+            pl(mut o, vs)
+        } else if op == "hp" { h.push(a) }
+        else if op == "ho" { o64(mut o, h.pop()) }
+        else if op == "ht" { o64(mut o, h.replace_top(a)) }
+        else if op == "hv" { h = std.BinaryHeap.from_vec(nums(t, 1)) }
+        else if op == "hk" {
+            o64(mut o, h.peek_cloned())
+            pl(mut o, h.clone().into_sorted_vec())
+        } else if op == "da" { d.push_back(a) }
+        else if op == "db" { d.push_front(a) }
+        else if op == "dc" { o64(mut o, d.pop_back()) }
+        else if op == "dd" { o64(mut o, d.pop_front()) }
+        else if op == "dl" { d.clear() }
+        else if op == "dg" {
+            for i in 0..d.len() + 1 {
+                match d.get(i) {
+                    .Some(v) => o.push_u64(v),
+                    .None => o.push_str("-"),
+                }
+                o.push_byte(',')
+            }
+        } else if op == "x1" { put_b(mut o, b1.set(a)) }
+        else if op == "x2" { put_b(mut o, b2.set(a)) }
+        else if op == "x3" { put_b(mut o, b1.clear(a)) }
+        else if op == "x4" { put_b(mut o, b2.toggle(a)) }
+        else if op == "x5" {
+            if a == 0 { put_b(mut o, b1.union_changed(b2)) }
+            if a == 1 { put_b(mut o, b1.intersection_changed(b2)) }
+            if a == 2 { put_b(mut o, b1.difference_changed(b2)) }
+            if a == 3 { b1.symmetric_difference_with(b2) }
+            if a == 4 { b1 = std.BitSet.union(b1, b2) }
+            if a == 5 { b1 = std.BitSet.symmetric_difference(b1, b2) }
+            if a == 6 { b2 = b1.clone() }
+        } else if op == "x6" {
+            pl(mut o, b1.to_vec())
+            o.push_byte(' ')
+            o64(mut o, b1.next_set(a))
+            o.push_byte(' ')
+            o64(mut o, b1.last_set())
+            o.push_byte(' ')
+            o.push_u64(b1.len())
+            put_b(mut o, std.BitSet.is_subset(b1, b2))
+            put_b(mut o, std.BitSet.is_disjoint(b1, b2))
+            put_b(mut o, b1 == b2)
+        } else if op == "z" {
+            // sorts: print all variants
+            let v = nums(t, 1)
+            let v0 = v.clone()
+            v0.sort()
+            pl(mut o, v0)
+            o.push_byte(' ')
+            let v1 = v.clone()
+            std.slice.sort_u64(mut v1.view_of_mut())
+            put_b(mut o, v1 == v0)
+            let v2 = v.clone()
+            std.slice.sort_unstable(mut v2.view_of_mut())
+            put_b(mut o, v2 == v0)
+            let v3 = v.clone()
+            std.slice.sort_u64_stable(mut v3.view_of_mut())
+            put_b(mut o, v3 == v0)
+            // stable by low key
+            let ps: Vec<(u64, u64)> = []
+            for i in 0..v.len() { ps.push((v[i] % 7, i)) }
+            let p2 = ps.clone()
+            ps.sort_by(|x: (u64, u64), y: (u64, u64)| std.Ord.cmp(x.0, y.0))
+            let okk = true
+            for i in 1..ps.len() {
+                if ps[i - 1].0 > ps[i].0 || (ps[i - 1].0 == ps[i].0 && ps[i - 1].1 >= ps[i].1) { okk = false }
+            }
+            put_b(mut o, okk)
+            p2.sort_by_key(|x: (u64, u64)| x.0)
+            put_b(mut o, p2 == ps)
+            let w = i64s(v)
+            let w1 = w.clone()
+            w.sort()
+            std.slice.sort_i64(mut w1.view_of_mut())
+            put_b(mut o, w == w1)
+            o.push_byte(' ')
+            for x in w {
+                o.push_i64(x)
+                o.push_byte(',')
+            }
+            o.push_byte(' ')
+            let f: Vec<f64> = []
+            for x in v { f.push(std.f64.from_bits(x)) }
+            let f1 = f.clone()
+            std.slice.sort_f64(mut f1.view_of_mut())
+            let fb: Vec<u64> = []
+            for x in f1 { fb.push(x.to_bits()) }
+            pl(mut o, fb)
+            o.push_byte(' ')
+            let u: Vec<u32> = []
+            for x in v { u.push((x & 0xffffffff).to_u32()) }
+            let u1 = u.clone()
+            u.sort()
+            std.slice.sort_u32(mut u1.view_of_mut())
+            put_b(mut o, u == u1)
+            for x in u {
+                o.push_u64(x.to_u64())
+                o.push_byte(',')
+            }
+        }
+        o.push_byte('\n')
+    }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o => go(s, mut o) }?
+    0
+}

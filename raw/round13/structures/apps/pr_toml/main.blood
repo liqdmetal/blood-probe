@@ -1,0 +1,168 @@
+/// Probe: toml ops.
+namespace pr_toml
+
+fn hexv(c: u8) -> u8 { if c <= '9' { c - '0' } else { c - 'a' + 10 } }
+
+fn unhex(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        out.push(hexv(s.byte(i)) * 16 + hexv(s.byte(i + 1)))
+        i += 2
+    }
+    out
+}
+
+fn put_hex(mut o: std.bytes.Bytes, b: [u8]) {
+    let d = "0123456789abcdef"
+    for x in b {
+        o.push_byte(d.byte((x >> 4).to_u64()))
+        o.push_byte(d.byte((x & 15).to_u64()))
+    }
+}
+
+fn put_b(mut o: std.bytes.Bytes, b: bool) { o.push_str(if b { "1" } else { "0" }) }
+
+fn num(s: str) -> u64 { (std.num.parse_u64(s) catch { _ => 0u64 }) }
+
+fn o32(mut o: std.bytes.Bytes, x: Option<u32>) {
+    match x {
+        .Some(v) => o.push_u64(v.to_u64()),
+        .None => o.push_str("-"),
+    }
+}
+
+fn o64(mut o: std.bytes.Bytes, x: Option<u64>) {
+    match x {
+        .Some(v) => o.push_u64(v),
+        .None => o.push_str("-"),
+    }
+}
+
+@overflow(wrap)
+fn mixsum(xs: [u64]) -> u64 {
+    let s: u64 = 0
+    let i: u64 = 0
+    for x in xs {
+        i = i + 1
+        s = s + (x + 1) * i
+    }
+    s
+}
+
+fn sp(s: str) -> toml.Spec { if s == "0" { .V1_0 } else { .V1_1 } }
+
+fn txt(s: str) -> str { (std.text.from_utf8(unhex(s)) catch { _ => "" }) }
+
+fn ek(mut o: std.bytes.Bytes, e: toml.EditError) {
+    match e {
+        .Parse { error } => {
+            o.push_str("ERR parse ")
+            o.push_str(error.msg)
+        },
+        .NotFound { .. } => o.push_str("ERR notfound"),
+        .Conflict { msg, .. } => {
+            o.push_str("ERR conflict ")
+            o.push_str(msg)
+        },
+    }
+}
+
+fn go(s: [u8], mut o: std.bytes.Bytes) {
+        let text = (std.text.from_utf8_slice(s) catch { _ => "" })
+        for ln in text.lines() {
+            let t = ln.split(" ")
+            let op = t[0].clone()
+            let spec = sp(t[1])
+            let doc = unhex(t[2])
+            if op == "p" {
+                let c = (try toml.check_bytes_with(doc, spec)).is_ok()
+                let raw = std.bytes.Bytes.new()
+                let r2 = (try toml.tagged_json_into_with(doc, spec, mut raw)).is_ok()
+                match (try toml.parse_bytes_with(doc, spec)) {
+                    .Ok(v) => {
+                        let j = toml.encode_json(v, true)
+                        o.push_str(if c && r2 && std.bytes.eq(raw, j) { "OK " } else { "MISMATCH " })
+                        o.push_str(j)
+                    },
+                    .Err(e) => {
+                        o.push_str(if c || r2 { "MISMATCH " } else { "ERR " })
+                        o.push_u64(e.line)
+                        o.push_byte(':')
+                        o.push_u64(e.col)
+                        o.push_byte(':')
+                        o.push_u64(e.offset)
+                        o.push_byte(' ')
+                        o.push_str(e.msg)
+                    },
+                }
+            } else if op == "f" {
+                let fo = toml.FmtOptions { sort_keys: t[3] == "1", spec }
+                match (try toml.format_bytes_with(doc, fo)) {
+                    .Ok(v) => {
+                        o.push_str("OK ")
+                        put_hex(mut o, v)
+                        match (try toml.format_bytes_with(v, fo)) {
+                            .Ok(w) => o.push_str(if std.bytes.eq(v, w) { " same" } else { " DIFF" }),
+                            .Err(_) => o.push_str(" ERR2"),
+                        }
+                    },
+                    .Err(e) => o.push_str("ERR"),
+                }
+            } else if op == "e" {
+                let ops: Vec<toml.EditOp> = []
+                let i: u64 = 3
+                while i < t.len() {
+                    if t[i] == "s" {
+                        ops.push(toml.EditOp.Set { path: txt(t[i + 1]), raw_value: txt(t[i + 2]), as_string: false })
+                        i += 3
+                    } else if t[i] == "S" {
+                        ops.push(toml.EditOp.Set { path: txt(t[i + 1]), raw_value: txt(t[i + 2]), as_string: true })
+                        i += 3
+                    } else {
+                        ops.push(toml.EditOp.Del { path: txt(t[i + 1]), if_exists: t[i] == "D" })
+                        i += 2
+                    }
+                }
+                match (try toml.edit_bytes_with(doc, ops, spec)) {
+                    .Ok(v) => {
+                        o.push_str("OK ")
+                        put_hex(mut o, v)
+                    },
+                    .Err(e) => ek(mut o, e),
+                }
+            } else if op == "q" {
+                let raw = std.bytes.Bytes.new()
+                match (try toml.parse_segments_with(txt(t[3]), spec)) {
+                    .Ok(segs) => {
+                        match (try toml.select_json_into_with(doc, segs, mut raw, spec)) {
+                            .Ok(r) => {
+                                match r {
+                                    .Found => {
+                                        o.push_str("OK ")
+                                        o.push_bytes(raw)
+                                    },
+                                    .Missing => o.push_str("MISSING"),
+                                }
+                            },
+                            .Err(_) => o.push_str("ERR"),
+                        }
+                        match (try toml.select_segments_bytes_with(doc, segs, spec)) {
+                            .Ok(r) => match r {
+                                .Some(v) => o.push_str(if std.bytes.eq(raw, toml.encode_json(v, false)) { " =" } else { " NEQ" }),
+                                .None => o.push_str(" ="),
+                            },
+                            .Err(_) => o.push_str(" ="),
+                        }
+                    },
+                    .Err(_) => o.push_str("BADPATH"),
+                }
+            }
+            o.push_byte('\n')
+        }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o => go(s, mut o) }?
+    0
+}

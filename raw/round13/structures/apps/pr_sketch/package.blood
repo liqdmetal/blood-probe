@@ -1,0 +1,7 @@
+Package {
+    name: "pr_sketch"
+    src: "."
+    entry: "pr_sketch.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "sketch" }, Dep { name: "noise" }, Dep { name: "timeline" }]
+}

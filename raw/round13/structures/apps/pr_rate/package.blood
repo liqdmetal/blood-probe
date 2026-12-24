@@ -1,0 +1,7 @@
+Package {
+    name: "pr_rate"
+    src: "."
+    entry: "pr_rate.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "ratelimit" }]
+}

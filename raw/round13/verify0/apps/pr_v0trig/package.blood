@@ -1,0 +1,7 @@
+Package {
+    name: "pr_v0trig"
+    src: "."
+    entry: "pr_v0trig.main"
+    ffi: Ffi {}
+    deps: []
+}

@@ -1,0 +1,5 @@
+g=open('gen.py').read()
+g=g.replace("dl.norm=lambda x: Z.sub(b'0',on(x))","dl.norm=lambda x: Z.sub(b'0',on(x)).replace(b'\\\\045nan',b'nan')")
+g=g.replace("'T.a, T[%s], T.b = %s, %s\\nS(T.a, T.b)'%(s.e('num',3).replace('nan','1')","'T.a, T[K(%s)], T.b = %s, %s\\nS(T.a, T.b)'%(s.e('num',3)")
+g=g.replace("local mt = {} local function mk","local function K(x) if x~=x then return 1 end return x end local mt = {} local function mk",1)
+open('gen.py','w').write(g)

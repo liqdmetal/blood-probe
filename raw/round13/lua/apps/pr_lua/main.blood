@@ -1,0 +1,54 @@
+/// Probe: stdin = repeated `<len> <steps>\n<src>`; prints captured print lines, result, status per case.
+namespace pr_lua
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        let i: u64 = 0
+        while i < s.len() {
+            let len: u64 = 0
+            while s[i] != ' ' {
+                len = len * 10 + (s[i] - '0').to_u64()
+                i += 1
+            }
+            i += 1
+            let steps: u64 = 0
+            while s[i] != '\n' {
+                steps = steps * 10 + (s[i] - '0').to_u64()
+                i += 1
+            }
+            i += 1
+            let src: [u8] = s[i..(i + len)]
+            i += len
+            let big: bool = steps >= 1000000000
+            let lim: lua.Limits = lua.Limits {
+                max_steps: steps,
+                max_depth: if big { 190000 } else { 200 },
+                max_tables: if big { 9000000 } else { 262144 },
+                max_mem_bytes: if big { 3000000000 } else { 67108864 },
+            }
+            match (try lua.Vm.with_limits(lim)) {
+                .Ok(vm0) => {
+                    let vm: lua.Vm = vm0
+                    let r: Result<lua.Value, lua.Error> = try vm.eval(src)
+                    for ln in vm.take_output() {
+                        o.push_str(ln)
+                        o.push_byte('\n')
+                    }
+                    match r {
+                        .Ok(_) => o.push_str("@OK\n"),
+                        .Err(e) => {
+                            o.push_str("@ERR ")
+                            o.push_str("${e.kind}")
+                            o.push_str(" ")
+                            o.push_str(e.message)
+                            o.push_str("\n")
+                        },
+                    }
+                },
+                .Err(_) => o.push_str("@NOVM\n"),
+            }
+            o.push_str("@@END\n")
+        }
+    }?
+    0
+}

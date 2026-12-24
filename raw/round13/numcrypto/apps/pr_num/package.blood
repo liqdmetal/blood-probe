@@ -1,0 +1,7 @@
+Package {
+    name: "pr_num"
+    src: "."
+    entry: "pr_num.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "uint" }, Dep { name: "decimal" }, Dep { name: "rational" }]
+}

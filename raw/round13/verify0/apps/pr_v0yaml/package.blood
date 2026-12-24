@@ -1,0 +1,7 @@
+Package {
+    name: "pr_v0yaml"
+    src: "."
+    entry: "pr_v0yaml.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "yaml" }]
+}

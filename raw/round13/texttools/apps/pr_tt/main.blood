@@ -1,0 +1,144 @@
+/// Probe: each stdin line `MODE HEX [args]` -> one output line (hex or text).
+namespace pr_tt
+
+priv fn nib(c: u8) -> u8 { if c >= 'a' { c - 87u8 } else { c - 48u8 } }
+
+priv fn unhex(h: [u8]) -> std.bytes.Bytes {
+    let o: std.bytes.Bytes = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i + 1 < h.len() {
+        o.push_byte(nib(h[i]) * 16u8 + nib(h[i + 1]))
+        i += 2
+    }
+    o
+}
+
+priv fn hexs(b: [u8], mut out: std.bytes.Bytes) {
+    let d: [u8] = "0123456789abcdef"
+    for x in b {
+        out.push_byte(d[(x >> 4u8).to_u64()])
+        out.push_byte(d[(x & 15u8).to_u64()])
+    }
+}
+
+priv fn num(b: [u8]) -> u64 {
+    let v: u64 = 0
+    for x in b { v = v * 10 + (x - 48u8).to_u64() }
+    v
+}
+
+priv fn dump(mut t: vt.Terminal, mut out: std.bytes.Bytes) {
+    let c: vt.Cursor = t.cursor()
+    out.push_str("${c.row},${c.col},${c.pending_wrap},${c.visible},${t.is_alt_screen()},${t.scrollback_len()}|")
+    for r in 0..t.rows() {
+        for k in 0..t.cols() {
+            let ce: vt.Cell = t.cell(r, k)
+            let st: vt.Style = t.style_at(r, k)
+            let gr: str = t.grapheme_at(r, k)
+            if gr.len() > 0 { hexs(gr, mut out) } else if ce.codepoint() != 0u32 {
+                let tb: std.bytes.Bytes = std.bytes.Bytes.new()
+                let _ = tb.push_scalar(ce.codepoint())
+                hexs(tb.view_of(), mut out)
+            }
+            out.push_str(",${ce.width_bits()},${st.fg.raw()},${st.bg.raw()},${st.underline_color.raw()},${st.attrs},${st.underline.to_u64()};")
+        }
+        out.push_str("${t.row_wrapped(r)}/")
+    }
+    out.push_byte('|')
+    for r in 0..t.scrollback_len() {
+        hexs(t.scrollback_row_text(r), mut out)
+        out.push_byte('/')
+    }
+    out.push_byte('|')
+    hexs(t.title(), mut out)
+    out.push_byte('|')
+    let evs: Vec<vt.Event> = []
+    t.drain_events(mut evs)
+    for e in evs {
+        match e {
+            .Reply(b) => { hexs(b.view_of(), mut out); out.push_byte('/') },
+            _ => { out.push_str(std.text.show(e)); out.push_byte('/') },
+        }
+    }
+}
+
+priv fn run(p: Vec<str>, mut out: std.bytes.Bytes) {
+    let data: std.bytes.Bytes = unhex(p[1])
+    let b: [u8] = data.view_of()
+    let m: u8 = p[0].byte(0)
+    if m == 'v' {
+        // v HEX rows cols chunk(0=whole) mode(d=dump f=format_vt)
+        let t: vt.Terminal = vt.Terminal.new(num(p[2]), num(p[3]))
+        let ch: u64 = num(p[4])
+        if ch == 0 {
+            t.feed(b)
+        } else {
+            let i: u64 = 0
+            while i < b.len() {
+                let e: u64 = if i + ch > b.len() { b.len() } else { i + ch }
+                t.feed(b[i..e])
+                i = e
+            }
+        }
+        if p.len() > 6 { t.resize(num(p[6]), num(p[7])) }
+        if p[5].byte(0) == 'd' {
+            dump(mut t, mut out)
+        } else if p[5].byte(0) == 'p' {
+            hexs(t.format_plain(num(p[8])), mut out)
+        } else {
+            hexs(t.format_vt(1000), mut out)
+        }
+    } else if m == 'a' {
+        // a HEX mode ; whole via strip_into, plus sequence_end chain
+        let pend: ansi.Pending = .None
+        let d: std.bytes.Bytes = std.bytes.Bytes.new()
+        ansi.strip_into(b, mut pend, if p[2].byte(0) == 'k' { ansi.Strip.KeepPairs } else { ansi.Strip.All }, mut d)
+        hexs(d.view_of(), mut out)
+        out.push_byte('|')
+        out.push_str(match pend { .None => "N", .Osc => "O", .UntilSt => "S" })
+        out.push_byte('|')
+        let i: u64 = 0
+        while i < b.len() {
+            let f: u64 = ansi.find_control(b, i, b.len())
+            if f >= b.len() { break }
+            let e: u64 = ansi.sequence_end(b, f)
+            out.push_str("${f}-${e},")
+            i = e
+        }
+    } else if m == 'e' {
+        try {
+            for e in config.dotenv.parse(std.text.from_utf8_lossy(b), "x")? {
+                hexs(e.key, mut out)
+                out.push_byte('=')
+                hexs(e.value, mut out)
+                out.push_str("@${e.line}:${e.col} ")
+            }
+            out.push_str("OK")
+        } catch {
+            e => {
+                out.push_str("ERR")
+                for x in e.issues { out.push_str(" ${std.text.show(x)};") }
+            },
+        }
+    } else if m == 'm' {
+        try {
+            let s: str = mermaid.render_svg(std.text.from_utf8_lossy(b), mermaid.Style.light())?
+            hexs(s, mut out)
+        } catch {
+            e => out.push_str("ERR ${e.line()} ${match e { .Empty => "empty", .UnsupportedDiagram { .. } => "unsup", .Syntax { message, .. } => message, .LimitExceeded { .. } => "limit" }}"),
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        std.bytes.each_line(s, mut o) { ln, mut out =>
+            let l: std.bytes.Bytes = std.bytes.Bytes.new()
+            let parts: Vec<str> = std.text.from_utf8_lossy(ln).split(" ")
+            run(parts, mut l)
+            out.push_bytes(l.view_of())
+            out.push_byte('\n')
+        }
+    }?
+    0
+}

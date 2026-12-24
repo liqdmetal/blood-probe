@@ -1,0 +1,13 @@
+Package {
+    name: "pr_tp"
+    src: "."
+    entry: "pr_tp.main"
+    ffi: Ffi {}
+    deps: [
+        Dep { name: "regex" },
+        Dep { name: "time", caps: [.Fs] },
+        Dep { name: "schedule", caps: [.Clock, .Random] },
+        Dep { name: "semver" },
+        Dep { name: "diff" },
+    ]
+}

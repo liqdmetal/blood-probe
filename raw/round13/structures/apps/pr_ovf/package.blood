@@ -1,0 +1,7 @@
+Package {
+    name: "pr_ovf"
+    src: "."
+    entry: "pr_ovf.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "graph" }, Dep { name: "sketch" }]
+}

@@ -307,6 +307,69 @@ Upstream `dev` had moved 70 commits past our `12cb7cf5d3` tree, so the 3090 tree
 
 Upstream note: `dev` is 55 commits ahead of `860c00a5` by the end of this round (HEAD `7a91469b22`, `releases/pending/v0.0.21.md`), none touching `apps/bawk2`, so #2969 still applies.
 
+### Round 13 (2026-12-23/24) — libraries: 25+ packages against reference implementations, patches for all open bgrep/bmd reports
+
+Earlier rounds tested the command-line tools. This one tested the libraries under `pkg/` and `std/`. Trees: `dev` ec1f99f8 (compiler 0.0.20), then 13e6d06a and 9dff1fc1 (compiler 0.0.21). Every finding was reproduced on unpatched code by a second, independent harness before it was filed, and every new regression test fails without its fix. Harnesses are in `raw/round13/<lane>/`; their paths point at the lab machine.
+
+**Filed: 23 issues, 22 of them with patches**
+
+| issue | package | finding |
+|---|---|---|
+| #3352 | yaml | alias inside an anchored flow key misses the enclosing mapping's anchor |
+| #3353 | yaml | anchor or tag glued to a flow collection is accepted |
+| #3354 | bsqlite | negating a stored `0.0` gives `-0.0`; STRICT inserts fail |
+| #3355 | bsqlite | FTS5: a phrase without tokens empties its implicit-AND group |
+| #3356 | bsqlite | date modifiers up to 1 ms off; `julianday()` off in the last digit |
+| #3357 | regex / bgrep | `--engine auto` finds nothing for `\b{start}` and the other named boundaries |
+| #3359 | lua | call after a multi-line string is dropped |
+| #3360 | lua | `string.gsub` accepts a nil or boolean replacement when nothing matches |
+| #3361 | lua | `math.sinh`, `cosh` and `tanh` missing (no patch) |
+| #3362 | grammar | EBNF `[a-z]+ "end"` matches nothing |
+| #3363 | grammar | `.` and `[^a]` match one byte in two dialects of `bg_compile_regex` |
+| #3364 | grammar | EBNF `([a-c]?)*` compiles, then always returns `BG_ERR_LIMIT` |
+| #3365 | git | `SortOrder.Topo` gives `--date-order` |
+| #3366 | git | `status` with ignored files doesn't collapse directories |
+| #3371 | svg | nested `<svg>` and `<symbol>` ignore position, size and `viewBox` |
+| #3372 | svg | `userSpaceOnUse` gradient without `x2` |
+| #3373 | svg | gradient bounding box of curves and of straight lines |
+| #3374 | svg | `stroke-linejoin` applied inside curves |
+| #3375 | svg | inline style with a comment or `!important` |
+| #3376 | svg | `stop-color="currentColor"` |
+| #3377 | sketch | `Kll.merge` not exact when the total is exactly `k` |
+| #3378 | graph | spurious `DistanceOverflow` in whole-graph `u64` Dijkstra |
+| #3379 | http | HTTP/2 stream window below 65,535 enforced before the SETTINGS ACK |
+
+**Patches and corrections for earlier reports**
+
+- **#2760: our published patch was wrong.** It set `p.separated` and never cleared it, so 142 of 37,556 random list documents got worse. The corrected line, `p.separated = blank`, gives 0 in about 75,000. The round 11 entry above describes the withdrawn patch.
+- **#2756, #2759**: patches posted. **#2758**: patch posted, with one known regression for `-r` with an end-of-line anchor (9 of 2,251 `-r` cases).
+- **#2708**: patch for the escape part only. It conflicts with the patch in #3154 (someone else's report), also in meaning.
+- **#1691** (someone else's report): comment that `f32` `sin`/`cos` exceed their documented bounds as well (1.57 ulp against 1.4).
+- **#2707** (upstream #2804) and **#2969** (upstream #3017) are fixed and closed; both fixes verified.
+
+**No defects found**
+
+| area | references | cases |
+|---|---|---|
+| deflate, gzip, zstd, lz4, snappy, brotli, xz, zip, tar | zlib, zstandard, python-lz4, brotli, lzma, zipfile, tarfile, GNU tar | about 100,000 round trips and decodes; over 1M mutated inputs without a crash |
+| arrow, parquet | pyarrow, polars, duckdb, fastparquet | about 70,000 |
+| hashes, AEADs, Ed25519, X25519, secp256k1, JWT | hashlib, cryptography, pycryptodome, Wycheproof | about 750,000 |
+| BigInt, uint, Decimal, Rational, float parse and print | Python int, fractions, decimal | about 1.5M |
+| cbor, msgpack, std.json, xml, proto | own spec models, Python json, expat, W3C suite | about 400,000 |
+| PNG, JPEG, WebP, BMP, PPM, QOI, FLAC, resampling, color | Pillow, libsndfile, coloraide | about 30,000 |
+| url, IDNA, unicode, time, zones, cron, semver, regex, diff | WPT, UCD, zoneinfo, RE2, PCRE2, GNU patch | about 1.5M, plus every Unicode scalar |
+| `bfd`, `bwc`, `bhash`, `bdu`, `bdiff -d` | fd, GNU wc, sha256sum, du, diff | about 85,000 |
+| `bawk2` | gawk, goawk, busybox awk | 6,000 programs; 13 mismatches, all #2969 or cases where awks disagree among themselves |
+
+Notes:
+
+- GNU `wc` 9.5 miscounts words when a multibyte space straddles a 16 KiB buffer boundary (16,383 × `a`, then U+00A0: 2 instead of 1). `bwc` is right. Not reported to GNU, and newer versions not checked.
+- SQLite 3.55.0 looks wrong for an aggregate `FILTER` with `ROWS N FOLLOWING AND UNBOUNDED FOLLOWING`; `bsqlite` looks right. Not reported.
+- `pkg/bsqlite` tests hit their 30 s limit on a busy machine, on unpatched code too. They pass alone or with a longer limit.
+- Seen and not filed: `strftime('%J')` differs from SQLite in the last digit for about 29% of random values (noted in #3356); `-(9223372036854775808)` is a REAL in `bsqlite` and an INTEGER in SQLite; `bgrep -U -r` prints an extra line for `(?m)^\s*$`; `pkg/git` with `Topo` and `first_parent` differs from git in 10 of 180 walks.
+
+**Not covered:** live network and TLS sessions, PostgreSQL against a server, concurrent and crash-recovery use of `bsqlite`, PDF merging, `protoc` as a reference, ARM and WASM targets, inputs above about 60 MB, and the packages not named in this section.
+
 ## Paths
 - Plan: `C:/V52Lab/.hermes/plans/2026-12-23_073716-blood-testing-plan.md`
 - This file: `C:/V52Lab/blood-test/RESULTS.md`

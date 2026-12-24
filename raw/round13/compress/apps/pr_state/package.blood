@@ -1,0 +1,7 @@
+Package {
+    name: "pr_state"
+    src: "."
+    entry: "pr_state.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "lz4" }, Dep { name: "snappy" }]
+}

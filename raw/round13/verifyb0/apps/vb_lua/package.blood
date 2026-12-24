@@ -1,0 +1,7 @@
+Package {
+    name: "vb_lua"
+    src: "."
+    entry: "vb_lua.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "lua" }]
+}

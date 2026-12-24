@@ -1,0 +1,7 @@
+Package {
+    name: "pr_bitmap"
+    src: "."
+    entry: "pr_bitmap.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "bitmap" }]
+}

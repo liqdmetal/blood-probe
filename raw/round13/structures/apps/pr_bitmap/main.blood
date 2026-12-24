@@ -1,0 +1,361 @@
+/// Probe: bitmap op interpreter.
+namespace pr_bitmap
+
+fn hexv(c: u8) -> u8 { if c <= '9' { c - '0' } else { c - 'a' + 10 } }
+
+fn unhex(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        out.push(hexv(s.byte(i)) * 16 + hexv(s.byte(i + 1)))
+        i += 2
+    }
+    out
+}
+
+fn put_hex(mut o: std.bytes.Bytes, b: [u8]) {
+    let d = "0123456789abcdef"
+    for x in b {
+        o.push_byte(d.byte((x >> 4).to_u64()))
+        o.push_byte(d.byte((x & 15).to_u64()))
+    }
+}
+
+fn put_b(mut o: std.bytes.Bytes, b: bool) { o.push_str(if b { "1" } else { "0" }) }
+
+fn num(s: str) -> u64 { (std.num.parse_u64(s) catch { _ => 0u64 }) }
+
+fn o32(mut o: std.bytes.Bytes, x: Option<u32>) {
+    match x {
+        .Some(v) => o.push_u64(v.to_u64()),
+        .None => o.push_str("-"),
+    }
+}
+
+fn o64(mut o: std.bytes.Bytes, x: Option<u64>) {
+    match x {
+        .Some(v) => o.push_u64(v),
+        .None => o.push_str("-"),
+    }
+}
+
+@overflow(wrap)
+fn mixsum(xs: [u64]) -> u64 {
+    let s: u64 = 0
+    let i: u64 = 0
+    for x in xs {
+        i = i + 1
+        s = s + (x + 1) * i
+    }
+    s
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        let text = (std.text.from_utf8_slice(s) catch { _ => "" })
+        let r: Vec<bitmap.Roaring> = []
+        let d: Vec<bitmap.Dense> = []
+        let q: Vec<bitmap.Roaring64> = []
+        for i in 0..3 {
+            r.push(bitmap.Roaring.new())
+            d.push(bitmap.Dense.new())
+            q.push(bitmap.Roaring64.new())
+        }
+        for ln in text.lines() {
+            let t = ln.split(" ")
+            let op = t[0].clone()
+            let k = num(t[1])
+            let a: u64 = if t.len() > 2 { num(t[2]) } else { 0 }
+            let b: u64 = if t.len() > 3 { num(t[3]) } else { 0 }
+            if op == "new" {
+                r[k] = bitmap.Roaring.new()
+                d[k] = bitmap.Dense.new()
+                q[k] = bitmap.Roaring64.new()
+            } else if op == "ri" {
+                put_b(mut o, r[k].insert(a.to_u32()))
+            } else if op == "rm" {
+                let xs: Vec<u32> = []
+                for j in 2..t.len() { xs.push(num(t[j]).to_u32()) }
+                r[k].insert_many(xs.view_of())
+            } else if op == "rs" {
+                let xs: Vec<u32> = []
+                for j in 2..t.len() { xs.push(num(t[j]).to_u32()) }
+                r[k] = bitmap.Roaring.from_slice(xs.view_of())
+            } else if op == "ro" {
+                let xs: Vec<u32> = []
+                for j in 2..t.len() { xs.push(num(t[j]).to_u32()) }
+                r[k] = bitmap.Roaring.from_sorted(xs.view_of())
+            } else if op == "rr" {
+                put_b(mut o, r[k].remove(a.to_u32()))
+            } else if op == "rir" {
+                r[k].insert_range(a, b)
+            } else if op == "rrr" {
+                r[k].remove_range(a, b)
+            } else if op == "rfr" {
+                r[k].flip_range(a, b)
+            } else if op == "rfrom" {
+                match (try bitmap.Roaring.from_range(a, b)) {
+                    .Ok(x) => {
+                        r[k] = x
+                        o.push_str("ok")
+                    },
+                    .Err(_) => o.push_str("err"),
+                }
+            } else if op == "ropt" {
+                let _ = r[k].run_optimize()
+            } else if op == "runopt" {
+                let _ = r[k].remove_run_compression()
+            } else if op == "rq" {
+                let x = a.to_u32()
+                put_b(mut o, r[k].contains(x))
+                o.push_byte(' ')
+                o.push_u64(r[k].rank(x))
+                o.push_byte(' ')
+                o32(mut o, r[k].next_set(x))
+                o.push_byte(' ')
+                o32(mut o, r[k].select(b))
+                o.push_byte(' ')
+                o32(mut o, r[k].min())
+                o.push_byte(' ')
+                o32(mut o, r[k].max())
+                o.push_byte(' ')
+                o.push_u64(r[k].len())
+                o.push_byte(' ')
+                put_b(mut o, r[k].is_empty())
+            } else if op == "rc" {
+                o.push_u64(r[k].range_cardinality(a, b))
+                o.push_byte(' ')
+                put_b(mut o, r[k].contains_range(a, b))
+            } else if op == "rb" {
+                let x = r[k].clone()
+                let y = r[a].clone()
+                o.push_u64(bitmap.Roaring.union_count(x, y))
+                o.push_byte(' ')
+                o.push_u64(bitmap.Roaring.intersection_count(x, y))
+                o.push_byte(' ')
+                o.push_u64(bitmap.Roaring.difference_count(x, y))
+                o.push_byte(' ')
+                o.push_u64(bitmap.Roaring.symmetric_difference_count(x, y))
+                o.push_byte(' ')
+                put_b(mut o, bitmap.Roaring.is_disjoint(x, y))
+                o.push_byte(' ')
+                put_b(mut o, bitmap.Roaring.is_subset(x, y))
+                o.push_byte(' ')
+                put_b(mut o, bitmap.Roaring.is_superset(x, y))
+                o.push_byte(' ')
+                put_b(mut o, x == y)
+            } else if op == "ru" {
+                r[b] = bitmap.Roaring.union(r[k], r[a])
+            } else if op == "rn" {
+                r[b] = bitmap.Roaring.intersection(r[k], r[a])
+            } else if op == "rd" {
+                r[b] = bitmap.Roaring.difference(r[k], r[a])
+            } else if op == "rx" {
+                r[b] = bitmap.Roaring.symmetric_difference(r[k], r[a])
+            } else if op == "ruw" {
+                let y = r[a].clone()
+                r[k].union_with(y)
+            } else if op == "rnw" {
+                let y = r[a].clone()
+                r[k].intersection_with(y)
+            } else if op == "rdw" {
+                let y = r[a].clone()
+                r[k].difference_with(y)
+            } else if op == "rxw" {
+                let y = r[a].clone()
+                r[k].symmetric_difference_with(y)
+            } else if op == "rum" {
+                r[k] = bitmap.Roaring.union_many(r.view_of())
+            } else if op == "rnm" {
+                r[k] = bitmap.Roaring.intersection_many(r.view_of())
+            } else if op == "re" {
+                let e = r[k].encode_portable()
+                put_b(mut o, e.len() == r[k].portable_size())
+                o.push_byte(' ')
+                put_hex(mut o, e.view_of())
+                o.push_byte(' ')
+                let v: Vec<u64> = []
+                for x in r[k].to_vec() { v.push(x.to_u64()) }
+                o.push_u64(mixsum(v.view_of()))
+                o.push_byte(' ')
+                let w: Vec<u64> = []
+                let it = r[k].iter()
+                while it.next() is .Some(x) { w.push(x.to_u64()) }
+                put_b(mut o, v == w)
+            } else if op == "rl" || op == "rL" {
+                let bs = unhex(t[2])
+                match (try bitmap.Roaring.decode_portable(bs.view_of())) {
+                    .Ok(x) => {
+                        let rt = x.encode_portable()
+                        o.push_str("ok ")
+                        put_b(mut o, rt == bs)
+                        o.push_byte(' ')
+                        put_hex(mut o, rt.view_of())
+                        r[k] = x
+                    },
+                    .Err(_) => o.push_str("err"),
+                }
+            } else if op == "rtd" {
+                match (try r[k].to_dense()) {
+                    .Ok(x) => {
+                        d[k] = x
+                        match (try bitmap.Roaring.from_dense(d[k])) {
+                            .Ok(z) => put_b(mut o, z == r[k]),
+                            .Err(_) => o.push_str("e2"),
+                        }
+                    },
+                    .Err(_) => o.push_str("err"),
+                }
+            } else if op == "di" {
+                put_b(mut o, d[k].insert(a))
+            } else if op == "dr" {
+                put_b(mut o, d[k].remove(a))
+            } else if op == "dt" {
+                put_b(mut o, d[k].toggle(a))
+            } else if op == "dir" {
+                d[k].insert_range(a, b)
+            } else if op == "drr" {
+                d[k].remove_range(a, b)
+            } else if op == "dfr" {
+                d[k].flip_range(a, b)
+            } else if op == "dfrom" {
+                match (try bitmap.Dense.from_range(a, b)) {
+                    .Ok(x) => {
+                        d[k] = x
+                        o.push_str("ok")
+                    },
+                    .Err(_) => o.push_str("err"),
+                }
+            } else if op == "dq" {
+                put_b(mut o, d[k].contains(a))
+                o.push_byte(' ')
+                o.push_u64(d[k].rank(a))
+                o.push_byte(' ')
+                o64(mut o, d[k].next_set(a))
+                o.push_byte(' ')
+                o64(mut o, d[k].select(b))
+                o.push_byte(' ')
+                o64(mut o, d[k].min())
+                o.push_byte(' ')
+                o64(mut o, d[k].max())
+                o.push_byte(' ')
+                o.push_u64(d[k].len())
+                o.push_byte(' ')
+                put_b(mut o, d[k].is_empty())
+            } else if op == "dc" {
+                o.push_u64(d[k].range_cardinality(a, b))
+                o.push_byte(' ')
+                put_b(mut o, d[k].contains_range(a, b))
+            } else if op == "db" {
+                let x = d[k].clone()
+                let y = d[a].clone()
+                o.push_u64(bitmap.Dense.union_count(x, y))
+                o.push_byte(' ')
+                o.push_u64(bitmap.Dense.intersection_count(x, y))
+                o.push_byte(' ')
+                o.push_u64(bitmap.Dense.difference_count(x, y))
+                o.push_byte(' ')
+                o.push_u64(bitmap.Dense.symmetric_difference_count(x, y))
+                o.push_byte(' ')
+                put_b(mut o, bitmap.Dense.is_disjoint(x, y))
+                o.push_byte(' ')
+                put_b(mut o, bitmap.Dense.is_subset(x, y))
+                o.push_byte(' ')
+                put_b(mut o, bitmap.Dense.is_superset(x, y))
+                o.push_byte(' ')
+                put_b(mut o, x == y)
+            } else if op == "du" {
+                d[b] = bitmap.Dense.union(d[k], d[a])
+            } else if op == "dn" {
+                d[b] = bitmap.Dense.intersection(d[k], d[a])
+            } else if op == "dd" {
+                d[b] = bitmap.Dense.difference(d[k], d[a])
+            } else if op == "dx" {
+                d[b] = bitmap.Dense.symmetric_difference(d[k], d[a])
+            } else if op == "de" {
+                let e = d[k].encode()
+                put_b(mut o, e.len() == d[k].encoded_size())
+                o.push_byte(' ')
+                put_hex(mut o, e.view_of())
+                o.push_byte(' ')
+                let v = d[k].to_vec()
+                o.push_u64(mixsum(v.view_of()))
+                o.push_byte(' ')
+                let w: Vec<u64> = []
+                let it = d[k].iter()
+                while it.next() is .Some(x) { w.push(x) }
+                put_b(mut o, v == w)
+                match (try bitmap.Dense.decode(e.view_of())) {
+                    .Ok(z) => put_b(mut o, z == d[k]),
+                    .Err(_) => o.push_str("e"),
+                }
+            } else if op == "dl" {
+                let bs = unhex(t[2])
+                match (try bitmap.Dense.decode(bs.view_of())) {
+                    .Ok(x) => {
+                        o.push_str("ok ")
+                        put_b(mut o, x.encode() == bs)
+                    },
+                    .Err(_) => o.push_str("err"),
+                }
+            } else if op == "qi" {
+                put_b(mut o, q[k].insert(a))
+            } else if op == "qr" {
+                put_b(mut o, q[k].remove(a))
+            } else if op == "qo" {
+                let xs: Vec<u64> = []
+                for j in 2..t.len() { xs.push(num(t[j])) }
+                q[k] = bitmap.Roaring64.from_sorted(xs.view_of())
+            } else if op == "qopt" {
+                let _ = q[k].run_optimize()
+            } else if op == "qq" {
+                put_b(mut o, q[k].contains(a))
+                o.push_byte(' ')
+                o.push_u64(q[k].rank(a))
+                o.push_byte(' ')
+                o64(mut o, q[k].select(b))
+                o.push_byte(' ')
+                o64(mut o, q[k].min())
+                o.push_byte(' ')
+                o64(mut o, q[k].max())
+                o.push_byte(' ')
+                o.push_u64(q[k].len())
+                o.push_byte(' ')
+                put_b(mut o, q[k].is_empty())
+            } else if op == "qu" {
+                q[b] = bitmap.Roaring64.union(q[k], q[a])
+            } else if op == "qn" {
+                q[b] = bitmap.Roaring64.intersection(q[k], q[a])
+            } else if op == "qd" {
+                q[b] = bitmap.Roaring64.difference(q[k], q[a])
+            } else if op == "qx" {
+                q[b] = bitmap.Roaring64.symmetric_difference(q[k], q[a])
+            } else if op == "qe" {
+                let e = q[k].encode_portable()
+                put_b(mut o, e.len() == q[k].portable_size())
+                o.push_byte(' ')
+                put_hex(mut o, e.view_of())
+                o.push_byte(' ')
+                let v = q[k].to_vec()
+                o.push_u64(mixsum(v.view_of()))
+            } else if op == "ql" {
+                let bs = unhex(t[2])
+                match (try bitmap.Roaring64.decode_portable(bs.view_of())) {
+                    .Ok(x) => {
+                        let rt = x.encode_portable()
+                        o.push_str("ok ")
+                        put_b(mut o, rt == bs)
+                        o.push_byte(' ')
+                        put_hex(mut o, rt.view_of())
+                        q[k] = x
+                    },
+                    .Err(_) => o.push_str("err"),
+                }
+            } else {
+                o.push_str("??")
+            }
+            o.push_byte('\n')
+        }
+    }?
+    0
+}

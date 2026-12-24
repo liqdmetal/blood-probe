@@ -1,0 +1,7 @@
+Package {
+    name: "pr_misc"
+    src: "."
+    entry: "pr_misc.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "arrow" }]
+}

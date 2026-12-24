@@ -1,0 +1,205 @@
+/// Probe: ratelimit.
+namespace pr_rate
+
+fn hexv(c: u8) -> u8 { if c <= '9' { c - '0' } else { c - 'a' + 10 } }
+
+fn unhex(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        out.push(hexv(s.byte(i)) * 16 + hexv(s.byte(i + 1)))
+        i += 2
+    }
+    out
+}
+
+fn put_hex(mut o: std.bytes.Bytes, b: [u8]) {
+    let d = "0123456789abcdef"
+    for x in b {
+        o.push_byte(d.byte((x >> 4).to_u64()))
+        o.push_byte(d.byte((x & 15).to_u64()))
+    }
+}
+
+fn put_b(mut o: std.bytes.Bytes, b: bool) { o.push_str(if b { "1" } else { "0" }) }
+
+fn num(s: str) -> u64 { (std.num.parse_u64(s) catch { _ => 0u64 }) }
+
+fn o32(mut o: std.bytes.Bytes, x: Option<u32>) {
+    match x {
+        .Some(v) => o.push_u64(v.to_u64()),
+        .None => o.push_str("-"),
+    }
+}
+
+fn o64(mut o: std.bytes.Bytes, x: Option<u64>) {
+    match x {
+        .Some(v) => o.push_u64(v),
+        .None => o.push_str("-"),
+    }
+}
+
+@overflow(wrap)
+fn mixsum(xs: [u64]) -> u64 {
+    let s: u64 = 0
+    let i: u64 = 0
+    for x in xs {
+        i = i + 1
+        s = s + (x + 1) * i
+    }
+    s
+}
+
+
+fn dec(mut o: std.bytes.Bytes, r: Result<ratelimit.Decision, ratelimit.Error>) {
+    match r {
+        .Ok(d) => match d {
+            .Allowed => o.push_str("A"),
+            .Denied { retry_after_ns } => o.push_str("D$retry_after_ns"),
+            .ExceedsBurst => o.push_str("X"),
+        },
+        .Err(_) => o.push_str("E"),
+    }
+    o.push_byte(' ')
+}
+
+fn dd(mut o: std.bytes.Bytes, d: ratelimit.Decision) { dec(mut o, .Ok(d)) }
+
+fn res(mut o: std.bytes.Bytes, d: ratelimit.ReserveDecision) {
+    match d {
+        .Reserved(r) => o.push_str("R${r.issued_at_ns},${r.wait_ns},${r.ready_at_ns}"),
+        .Denied { retry_after_ns } => o.push_str("D$retry_after_ns"),
+        .ExceedsBurst => o.push_str("X"),
+    }
+    o.push_byte(' ')
+}
+
+fn rate(n: u64, d: u64) -> ratelimit.Rate {
+    if d == 0 { return ratelimit.Rate.unlimited() }
+    (ratelimit.Rate.per_period(n, d) catch { _ => ratelimit.Rate.zero() })
+}
+
+fn block(mut o: std.bytes.Bytes, ls: Vec<str>, from: u64) -> u64 {
+    let h = ls[from].split(" ")
+    let r = rate(num(h[1]), num(h[2]))
+    let b = num(h[3])
+    let mk = num(h[4])
+    let l = ratelimit.Limiter.new(ratelimit.Config { rate: r, burst: b })
+    let a = ratelimit.AtomicLimiter.new(ratelimit.Config { rate: r, burst: b })
+    let kc = ratelimit.KeyedConfig { rate: r, burst: b, max_keys: mk, shards: 1 }
+    let k: ratelimit.KeyedLimiter<u64> = ratelimit.KeyedLimiter.new(kc) catch { _ => return from + 1 }
+    let s: ratelimit.ShardedKeyedLimiter<u64> = ratelimit.ShardedKeyedLimiter.new(kc) catch { _ => return from + 1 }
+    let z: ratelimit.ShardedKeyedLimiter<str> = ratelimit.ShardedKeyedLimiter.new(kc) catch { _ => { s.release(); return from + 1 } }
+    let rl: Vec<ratelimit.Reservation> = []
+    let rk: Vec<ratelimit.Reservation> = []
+    let rs: Vec<ratelimit.Reservation> = []
+    o.push_byte('\n')
+    let i = from + 1
+    while i < ls.len() {
+        let t = ls[i].split(" ")
+        let op = t[0].clone()
+        if op == "n" { break }
+        let key = num(t[1])
+        let ks = "k$key"
+        let now = num(t[2])
+        let w: u64 = if t.len() > 3 { num(t[3]) } else { 0 }
+        if op == "c" {
+            // key ops on K,S,Z ; L and A only when key==0
+            dec(mut o, try k.check_n(key, now, w))
+            dec(mut o, try s.check_u64_n(key, now, w))
+            dec(mut o, try z.check_str_n(ks, now, w))
+            if key == 0 {
+                dd(mut o, l.check_n(now, w))
+                dd(mut o, a.check_n(now, w))
+            }
+        } else if op == "a" {
+            put_b(mut o, (k.allow(key, now) catch { _ => false }))
+            put_b(mut o, (s.allow_u64(key, now) catch { _ => false }))
+            put_b(mut o, (z.allow_str(ks, now) catch { _ => false }))
+            if key == 0 {
+                put_b(mut o, l.allow(now))
+                put_b(mut o, a.allow(now))
+            }
+        } else if op == "r" {
+            let mw = num(t[4])
+            match (try k.reserve_n(key, now, w, mw)) {
+                .Ok(d) => {
+                    if d.reservation() is .Some(x) { rk.push(x) }
+                    res(mut o, d)
+                },
+                .Err(_) => o.push_str("E "),
+            }
+            match (try s.reserve_u64_n(key, now, w, mw)) {
+                .Ok(d) => {
+                    if d.reservation() is .Some(x) { rs.push(x) }
+                    res(mut o, d)
+                },
+                .Err(_) => o.push_str("E "),
+            }
+            match (try z.reserve_str_n(ks, now, w, mw)) {
+                .Ok(d) => res(mut o, d),
+                .Err(_) => o.push_str("E "),
+            }
+            if key == 0 {
+                let d = l.reserve_n(now, w, mw)
+                if d.reservation() is .Some(x) { rl.push(x) }
+                res(mut o, d)
+                res(mut o, a.reserve_n(now, w, mw))
+            }
+        } else if op == "x" {
+            // key now idx idxL
+            if w < rk.len() { k.cancel(key, now, rk[w]) }
+            if w < rs.len() { s.cancel_u64(key, now, rs[w]) }
+            let j = num(t[4])
+            if key == 0 && j < rl.len() { l.cancel(now, rl[j]) }
+        } else if op == "v" {
+            o.push_u64(k.available_tokens(key, now))
+            o.push_byte(' ')
+            o.push_u64(s.available_tokens_u64(key, now))
+            o.push_byte(' ')
+            o.push_u64(z.available_tokens_str(ks, now))
+            o.push_byte(' ')
+            if key == 0 {
+                o.push_u64(l.available_tokens(now))
+                o.push_byte(' ')
+                o.push_u64(a.available_tokens(now))
+            }
+        } else if op == "s" {
+            l.set_config(now, ratelimit.Config { rate: rate(w, num(t[4])), burst: num(t[5]) })
+        } else if op == "e" {
+            o.push_u64(k.retain_recent(now))
+            o.push_byte(' ')
+            o.push_u64(s.retain_recent_u64(now))
+            o.push_byte(' ')
+            o.push_u64(z.retain_recent_str(now))
+            o.push_byte(' ')
+            o.push_u64(k.len())
+            o.push_byte(' ')
+            o.push_u64(s.len())
+            o.push_byte(' ')
+            o.push_u64(z.len())
+        } else if op == "d" {
+            put_b(mut o, k.remove(key))
+            put_b(mut o, s.remove_u64(key))
+            put_b(mut o, z.remove_str(ks))
+        }
+        o.push_byte('\n')
+        i += 1
+    }
+    s.release()
+    z.release()
+    i
+}
+
+fn go(s: [u8], mut o: std.bytes.Bytes) {
+    let text = (std.text.from_utf8_slice(s) catch { _ => "" })
+    let ls: Vec<str> = []
+    for ln in text.lines() { ls.push(ln.clone()) }
+    let i: u64 = 0
+    while i < ls.len() { i = block(mut o, ls, i) }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o => go(s, mut o) }?
+    0
+}

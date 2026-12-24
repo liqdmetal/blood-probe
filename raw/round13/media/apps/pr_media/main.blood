@@ -1,0 +1,274 @@
+/// Multi-op media probe. stdin: records [op u8][a u32][b u32][len u32][payload]; stdout: [status u8][len u32][payload].
+namespace pr_media
+
+priv fn img_of(p: [u8]) -> image.Image {
+    let w = std.bytes.load_u32_le(p, 0)
+    let h = std.bytes.load_u32_le(p, 4)
+    let v: Vec<u8> = []
+    v.push_bytes(p[8..p.len()])
+    image.Image { w, h, pixels: move v }
+}
+
+priv fn put_img(mut t: Vec<u8>, i: image.Image) {
+    t.push_u32_le(i.w)
+    t.push_u32_le(i.h)
+    t.push_bytes(i.pixels.view_of())
+}
+
+priv fn filt(b: u32) -> image.Filter {
+    match b {
+        0 => .Nearest,
+        1 => .Box,
+        2 => .Bilinear,
+        3 => .Hamming,
+        4 => .Bicubic,
+        _ => .Lanczos,
+    }
+}
+
+priv fn run_image(op: u8, a: u32, b: u32, p: [u8], mut t: Vec<u8>) fails { image.Error } {
+    let caps = image.Caps.default()
+    if op == 1 {
+        let i = image.decode(p, caps)?
+        put_img(mut t, i)
+    } else if op == 2 {
+        let r = image.gif_open(p, caps)?
+        while image.gif_next(p, mut r)? is .Some(f) {
+            t.push_u32_le(f.delay_ms)
+            put_img(mut t, r.frame)
+        }
+        t.push_u32_le(match r.loop_count { .Some(n) => n, .None => 0xffffffffu32 })
+    } else if op == 3 {
+        let v = image.png_encode(img_of(p))?
+        t.push_bytes(v.view_of())
+    } else if op == 4 {
+        let v = image.jpeg_encode(img_of(p), a)?
+        t.push_bytes(v.view_of())
+    } else if op == 5 {
+        let v = image.jpeg_encode_420(img_of(p), a)?
+        t.push_bytes(v.view_of())
+    } else if op == 6 {
+        let v = image.gif_encode(img_of(p))?
+        t.push_bytes(v.view_of())
+    } else if op == 7 {
+        let v = image.webp_encode(img_of(p))?
+        t.push_bytes(v.view_of())
+    } else if op == 8 {
+        let v = image.bmp_encode(img_of(p))?
+        t.push_bytes(v.view_of())
+    } else if op == 9 {
+        let v = image.qoi_encode(img_of(p))?
+        t.push_bytes(v.view_of())
+    } else if op == 10 {
+        let v = image.ppm_encode(img_of(p))?
+        t.push_bytes(v.view_of())
+    } else if op == 11 {
+        let i = image.jpeg_decode(p, caps, a)?
+        put_img(mut t, i)
+    } else if op == 12 {
+        let i = image.jpeg_decode_with(p, caps, image.JpegOptions { scale: a })?
+        put_img(mut t, i)
+    } else if op == 13 {
+        let f = p[0].to_u32()
+        let i = image.resample(img_of(p[4..p.len()]), a, b, filt(f))?
+        put_img(mut t, i)
+    } else if op == 14 {
+        let h = image.inspect(p, caps)?
+        t.push_u32_le(h.w)
+        t.push_u32_le(h.h)
+        t.push(h.channels)
+        t.push(if h.has_alpha { 1 } else { 0 })
+        t.push(match h.format { .Png => 1, .Jpeg => 2, .Gif => 3, .Webp => 4, .Bmp => 5, .Qoi => 6, .Ppm => 7 })
+    } else if op == 15 {
+        let i = image.flatten_rgba(img_of(p), a)?
+        put_img(mut t, i)
+    } else if op == 16 {
+        let i = image.png_decode(p, caps, .Pillow)?
+        put_img(mut t, i)
+    } else {
+        let i = image.resize(img_of(p), a, b)?
+        put_img(mut t, i)
+    }
+}
+
+priv fn run_flac(op: u8, a: u32, b: u32, p: [u8], mut t: Vec<u8>) fails { flac.Error } {
+    let fmt = flac.Format { sample_rate: a, channels: (b & 255).to_u8(), bits_per_sample: (b >> 8).to_u8() }
+    if op == 20 {
+        let x = flac.decode(p, 1u64 << 28)?
+        t.push_u32_le(x.format.sample_rate)
+        t.push_u32_le(x.format.channels.to_u32())
+        t.push_u32_le(x.format.bits_per_sample.to_u32())
+        t.push_bytes(x.pcm_le.view_of())
+    } else if op == 21 {
+        let v = flac.encode(fmt, p)?
+        t.push_bytes(v.view_of())
+    } else {
+        let i = flac.probe(p)?
+        t.push_u32_le(i.format.sample_rate)
+        t.push_u32_le(i.format.channels.to_u32())
+        t.push_u32_le(i.format.bits_per_sample.to_u32())
+        t.push_u32_le(i.samples_per_channel.to_u32())
+    }
+}
+
+priv fn run_pdf(op: u8, p0: [u8], mut t: Vec<u8>) fails { pdf.Error } {
+    if op == 30 {
+        let doc = pdf.parse_doc(p0)?
+        let s = pdf.check_doc(p0, mut doc)?
+        let pages = pdf.collect_pages(p0, mut doc)?
+        t.push_u32_le(s.pages.to_u32())
+        t.push_u32_le(pages.len().to_u32())
+        t.push_u32_le(s.objects.to_u32())
+    } else if op == 31 {
+        let doc = pdf.parse_doc(p0)?
+        let pages = pdf.collect_pages(p0, mut doc)?
+        let text = std.bytes.Bytes.new()
+        pdf.extract_all_text(p0, mut doc, pages.view_of(), mut text)?
+        t.push_bytes(text.view_of())
+    } else if op == 32 {
+        let n = p0[0].to_u64()
+        let spec = std.text.from_utf8_lossy(p0[1..(1 + n)])
+        let p = p0[(1 + n)..p0.len()]
+        let doc = pdf.parse_doc(p)?
+        let pages = pdf.collect_pages(p, mut doc)?
+        let sel = pdf.parse_page_spec(spec, pages.len())?
+        let w = pdf.Writer.new(p.len())
+        pdf.append_doc_pages(mut w, p, mut doc, pages.view_of(), sel.view_of())?
+        pdf.finish_pdf(mut w)?
+        t.push_bytes(w.out.view_of())
+    } else {
+        let doc = pdf.parse_doc(p0)?
+        let n = pdf.quick_page_count(p0, mut doc)?
+        t.push_u32_le(n.to_u32())
+    }
+}
+
+priv fn run_svg(a: u32, b: u32, p: [u8], mut t: Vec<u8>) fails { svg.Error } {
+    let s = svg.render(p, a.to_u64(), b.to_u64())?
+    t.push_u32_le(s.width.to_u32())
+    t.push_u32_le(s.height.to_u32())
+    t.push_bytes(s.pixels.view_of())
+}
+
+priv fn put_f(mut t: Vec<u8>, c: color.Rgb) {
+    t.push_u32_le(std.f32.to_bits(c.r))
+    t.push_u32_le(std.f32.to_bits(c.g))
+    t.push_u32_le(std.f32.to_bits(c.b))
+}
+
+priv fn space(i: u32) -> color.ColorSpace {
+    match i {
+        0 => .LinearRec709,
+        1 => .LinearSrgb,
+        2 => .LinearDisplayP3,
+        3 => .LinearRec2020,
+        4 => .Aces2065_1,
+        _ => .AcesCg,
+    }
+}
+
+priv fn trans(i: u32) -> color.Transfer {
+    match i {
+        0 => .Linear,
+        1 => .Srgb,
+        2 => .Rec709,
+        3 => .Gamma22,
+        4 => .Gamma24,
+        5 => .Pq,
+        _ => .Hlg,
+    }
+}
+
+priv fn rd(p: [u8]) -> color.Rgb {
+    color.Rgb.new(
+        std.f32.from_bits(std.bytes.load_u32_le(p, 0)),
+        std.f32.from_bits(std.bytes.load_u32_le(p, 4)),
+        std.f32.from_bits(std.bytes.load_u32_le(p, 8)),
+    )
+}
+
+priv fn run_color(op: u8, a: u32, b: u32, p: [u8], mut t: Vec<u8>) -> u8 {
+    if op == 54 {
+        put_f(mut t, color.convert_space(rd(p), space(a), space(b)))
+        return 0
+    }
+    if op == 55 {
+        put_f(mut t, trans(a).encode_rgb(rd(p)))
+        return 0
+    }
+    if op == 56 {
+        put_f(mut t, trans(a).decode_rgb(rd(p)))
+        return 0
+    }
+    if op == 57 {
+        match (try color.CubeLut.parse(std.text.from_utf8_lossy(p[12..p.len()]))) {
+            .Ok(l) => {
+                put_f(mut t, l.sample(rd(p), if a == 0 { .Trilinear } else { .Tetrahedral }))
+                return 0
+            },
+            .Err(_) => return 1,
+        }
+    }
+    let r = if op == 50 {
+        color.parse_hex(p)
+    } else if op == 51 {
+        color.parse_rgb(p)
+    } else if op == 52 {
+        color.parse_oklch(p)
+    } else {
+        color.lookup_named(p)
+    }
+    if r is .Some(v) {
+        t.push_u32_le(v)
+        return 0
+    }
+    1
+}
+
+priv fn err(mut t: Vec<u8>, m: str) -> u8 {
+    t.clear()
+    t.push_bytes(std.bytes.of_str(m).view_of())
+    1
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        let at: u64 = 0
+        while at + 13 <= s.len() {
+            let op = s[at]
+            let a = std.bytes.load_u32_le(s, at + 1)
+            let b = std.bytes.load_u32_le(s, at + 5)
+            let n = std.bytes.load_u32_le(s, at + 9).to_u64()
+            let p = s[(at + 13)..(at + 13 + n)]
+            at += 13 + n
+            let t: Vec<u8> = []
+            let st: u8 = if op < 20 {
+                match (try run_image(op, a, b, p, mut t)) {
+                    .Ok(_) => 0,
+                    .Err(e) => err(mut t, "${e}"),
+                }
+            } else if op < 30 {
+                match (try run_flac(op, a, b, p, mut t)) {
+                    .Ok(_) => 0,
+                    .Err(e) => err(mut t, "${e}"),
+                }
+            } else if op < 40 {
+                match (try run_pdf(op, p, mut t)) {
+                    .Ok(_) => 0,
+                    .Err(e) => err(mut t, "${e}"),
+                }
+            } else if op < 50 {
+                match (try run_svg(a, b, p, mut t)) {
+                    .Ok(_) => 0,
+                    .Err(e) => err(mut t, svg.error_message(e)),
+                }
+            } else {
+                run_color(op, a, b, p, mut t)
+            }
+            o.push_byte(st)
+            o.push_u32_le(t.len().to_u32())
+            o.push_bytes(t.view_of())
+        }
+    }?
+    0
+}

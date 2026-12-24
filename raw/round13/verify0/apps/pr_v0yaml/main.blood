@@ -1,0 +1,51 @@
+/// Lines of hex YAML -> node dump with alias targets, or ERR.
+namespace pr_v0yaml
+
+priv fn nib(b: u8) -> u8 {
+    if b >= 'a' { b - 'a' + 10u8 } else { b - '0' }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        std.bytes.each_line(s, mut o) { ln, mut out =>
+            let raw: Vec<u8> = Vec.new()
+            for k in 0..(ln.len / 2) { raw.push(nib(ln[2 * k]) * 16u8 + nib(ln[2 * k + 1])) }
+            for strict in [false, true] {
+                match (try yaml.parse_bytes_with(raw.view_of(), yaml.Options { validate_aliases: strict })) {
+                    .Ok(d) => {
+                        out.push_str("OK")
+                        for i in 0..d.node_count() {
+                            let id = yaml.NodeId { idx: i.to_u32() }
+                            out.push_str(" $i:")
+                            match d.kind(id) {
+                                .Scalar => out.push_str("scalar"),
+                                .Alias => out.push_str("alias"),
+                                .Doc => out.push_str("doc"),
+                                .Seq => out.push_str("seq"),
+                                .Map => out.push_str("map"),
+                            }
+                            if d.anchor(id) is .Some(a) {
+                                out.push_str("&")
+                                out.push_bytes(a)
+                            }
+                            if d.tag(id) is .Some(t) {
+                                out.push_str("<")
+                                out.push_bytes(t)
+                                out.push_str(">")
+                            }
+                            if d.alias_name(id) is .Some(n) {
+                                out.push_str("*")
+                                out.push_bytes(n)
+                                if d.resolve(id) is .Some(r) { out.push_str("->${r.idx}") } else { out.push_str("->NONE") }
+                            }
+                        }
+                    }
+                    .Err(_) => out.push_str("ERR"),
+                }
+                out.push_str(" | ")
+            }
+            out.push_byte('\n')
+        }
+    }?
+    0
+}

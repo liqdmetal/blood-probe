@@ -1,0 +1,72 @@
+namespace pr_serial
+
+priv fn m_err(e: msgpack.Error, mut o: std.bytes.Bytes) { o.push_str("ERR ${e.at} ${e.fault}") }
+
+priv fn m_push(r: Result<Vec<u8>, msgpack.Error>, mut o: std.bytes.Bytes) {
+    match r {
+        .Ok(v) => o.push_bytes(v.view_of()),
+        .Err(e) => m_err(e, mut o),
+    }
+}
+
+priv fn m_val(d: [u8]) -> Vec<u8> fails { msgpack.Error } {
+    msgpack.encode_value(msgpack.decode_value(d)?)?
+}
+
+priv fn m_doc(d: [u8]) -> Vec<u8> fails { msgpack.Error } {
+    let doc: msgpack.Doc = msgpack.Doc.decode(d)?
+    msgpack.encode_value(doc.to_value(doc.root()))?
+}
+
+priv fn m_skip(d: [u8]) -> u64 fails { msgpack.Error } {
+    let r: msgpack.Reader = msgpack.Reader.new(d)?
+    r.skip_value()?
+    r.expect_end()?
+    r.pos()
+}
+
+priv fn m_framer(d: [u8], n: u64, mut o: std.bytes.Bytes) {
+    let f: msgpack.Framer = msgpack.Framer.new()
+    let at: u64 = 0
+    while at < d.len {
+        let e: u64 = if at + n > d.len { d.len } else { at + n }
+        let c: [u8] = d[at..e]
+        while c.len > 0 {
+            match f.feed(c) {
+                .Value { span, consumed } => {
+                    o.push_str("V ")
+                    hex(mut o, f.value(c, span))
+                    o.push_byte('\n')
+                    c = c[consumed..c.len]
+                },
+                .Invalid { at: p, fault } => {
+                    o.push_str("ERR ${p} ${fault}")
+                    return
+                },
+                _ => break,
+            }
+        }
+        at = e
+    }
+    o.push_str("${f.finish()}")
+}
+
+pub fn m_run(sub: u8, n: u64, d: [u8], mut o: std.bytes.Bytes) {
+    match sub {
+        'v' => m_push(try m_val(d), mut o),
+        'd' => m_push(try m_doc(d), mut o),
+        'f' => m_framer(d, n, mut o),
+        's' => {
+            match (try m_skip(d)) {
+                .Ok(_) => o.push_str("ok"),
+                .Err(e) => m_err(e, mut o),
+            }
+        },
+        _ => {
+            match (try msgpack.validate(d)) {
+                .Ok(_) => o.push_str("ok"),
+                .Err(e) => m_err(e, mut o),
+            }
+        },
+    }
+}

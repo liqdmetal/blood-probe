@@ -1,0 +1,7 @@
+Package {
+    name: "pr_ex"
+    src: "."
+    entry: "pr_ex.main"
+    ffi: Ffi {}
+    deps: []
+}

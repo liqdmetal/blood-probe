@@ -1,0 +1,7 @@
+Package {
+    name: "pr_col"
+    src: "."
+    entry: "pr_col.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "arrow" }, Dep { name: "parquet" }]
+}

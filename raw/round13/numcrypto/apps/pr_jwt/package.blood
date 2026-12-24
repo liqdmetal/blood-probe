@@ -1,0 +1,7 @@
+Package {
+    name: "pr_jwt"
+    src: "."
+    entry: "pr_jwt.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "jwt" }]
+}

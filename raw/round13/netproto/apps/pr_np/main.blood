@@ -1,0 +1,298 @@
+namespace pr_np
+
+fn hx(s: str) -> Vec<u8> { std.enc.hex_decode_vec(s) ?? [] }
+fn ph(mut o: str, b: [u8]) { std.enc.push_hex(mut o, b, b.len()) }
+fn method(m: http.Method) -> str { http.method_name(m) }
+
+fn cuts(s: str) -> Vec<u64> {
+    let v: Vec<u64> = []
+    for p in s.split(",") {
+        let at: u64 = 0
+        let n: u64 = std.bytes.parse_u64(p, 10, mut at) ?? continue
+        v.push(n)
+    }
+    v
+}
+
+fn show_req(rx: [u8], r: http.Parsed, mut o: str) {
+    match r {
+        .More => o.push("MORE"),
+        .Refused { status, at: _ } => { o.push("REF "); o.push_u64(status.to_u64()) },
+        .Whole { req } => {
+            let h = req.head
+            o.push("OK "); o.push(method(h.method)); o.push(" "); ph(mut o, http.target(rx, h))
+            o.push(" "); ph(mut o, http.path(rx, h)); o.push(" "); ph(mut o, http.query_text(rx, h))
+            o.push(" "); o.push_u64(h.minor.to_u64()); o.push(" "); o.push_u64(h.content_length)
+            o.push(if h.keep_alive { " K" } else { " C" })
+            o.push(if h.expect_continue { "E" } else { "-" })
+            o.push(if h.is_upgrade() { "U" } else { "-" })
+            o.push(" "); o.push_u64(h.header_count.to_u64()); o.push(" ")
+            let hs = h.headers.off.to_u64()
+            ph(mut o, rx[hs..hs + h.headers.len.to_u64()])
+            o.push(" "); o.push_u64(req.wire_len())
+            for n in ["Host", "X-A", "Range", "Accept-Encoding", "If-None-Match", "Content-Type"] {
+                o.push(" ")
+                match (try http.header(rx, h, n)) {
+                    .Ok(sp) => { o.push("="); ph(mut o, rx[sp.off.to_u64()..sp.off.to_u64() + sp.len.to_u64()]) },
+                    .Err(_) => o.push("~"),
+                }
+            }
+        },
+    }
+}
+
+fn show_url(u: http.Url, mut o: str) {
+    o.push(if u.scheme is .Https { "https " } else { "http " }); ph(mut o, u.host); o.push(" ")
+    o.push_u64(u.port.to_u64()); o.push(" "); ph(mut o, u.target)
+}
+
+fn show_reply(r: http.Reply, mut o: str) {
+    o.push("OK "); o.push_u64(r.status.to_u64()); o.push(" "); ph(mut o, r.headers); o.push(" "); ph(mut o, r.body.view_of()); o.push(" "); ph(mut o, r.trailers)
+}
+
+fn show_ev(ev: http.SseEvent, mut o: str) {
+    o.push(" ["); ph(mut o, ev.event); o.push("|"); ph(mut o, ev.data); o.push("|"); ph(mut o, ev.id); o.push("|")
+    if ev.retry is .Some(n) { o.push_u64(n) }
+    o.push("]")
+}
+
+fn si(s: str) -> i64 {
+    let at: u64 = 0
+    let v: u64 = std.bytes.parse_u64(s, 10, mut at) ?? 0
+    v.to_i64()
+}
+
+fn og(s: str) -> Option<str> {
+    if s == "-" { return .None }
+    .Some(std.bytes.to_str(hx(s).view_of()) ?? "BAD")
+}
+
+fn fb(mut d: http.ChunkedDecoder, b: [u8], mut out: std.bytes.Bytes) -> Result<u64, str> {
+    let n: u64 = try { d.feed_bounded(b, mut out, 100000)? } catch {
+        http.BadReply { .. } => return .Err("ERR"),
+        http.BodyTooLarge { .. } => return .Err("BIG"),
+    }
+    .Ok(n)
+}
+
+fn fi(mut d: http.ChunkedDecoder, mut rx: std.bytes.Bytes, mut ol: u64) -> Result<u64, str> {
+    let _ = try { d.feed_in_place(mut rx, 4, mut ol, 100000, 200000)? } catch {
+        http.BadReply { .. } => return .Err("ERR"),
+        http.BodyTooLarge { .. } => return .Err("BIG"),
+    }
+    .Ok(0)
+}
+
+fn run(f: Vec<str>, mut o: str) {
+    let m: str = f[0].clone()
+    let a: Vec<u8> = hx(f[1])
+    if m == "HUF" {
+        let out = std.bytes.Bytes.new()
+        match (try http.hpack_huffman_decode(a.view_of(), mut out)) {
+            .Ok(_) => { o.push("OK "); ph(mut o, out.view_of()) },
+            .Err(_) => o.push("ERR"),
+        }
+    } else if m == "HP" {
+        let h = http.Hpack.new()
+        for i in 1..f.len() {
+            let b = hx(f[i])
+            match (try h.decode(b.view_of())) {
+                .Ok(fs) => {
+                    o.push("OK")
+                    for x in fs { o.push(" "); ph(mut o, x.name.view_of()); o.push(":"); ph(mut o, x.value.view_of()); if x.never_index { o.push("!") } }
+                    o.push(";")
+                },
+                .Err(e) => { o.push(if e is .Compression { "ERR" } else { "BIG" }); break },
+            }
+        }
+    } else if m == "RQ" {
+        let sc: u64 = 0
+        show_req(a.view_of(), http.next_request(a.view_of(), mut sc, 100000), mut o)
+        o.push("\t")
+        let cs = cuts(f[2])
+        let sc2: u64 = 0
+        for c in cs {
+            let n = if c > a.len() { a.len() } else { c }
+            let r = http.next_request(a.view_of()[0..n], mut sc2, 100000)
+            if r is .More && n < a.len() { continue }
+            show_req(a.view_of(), r, mut o)
+            break
+        }
+    } else if m == "RP" {
+        let head = f[2] == "1"
+        let whole: Option<http.Reply> = try http.parse_reply(a.view_of(), head)
+        match whole {
+            .Some(r) => show_reply(r, mut o),
+            .None => o.push("ERR"),
+        }
+        o.push("\t")
+        let rd = http.Reader.new(1000000, head)
+        let prev: u64 = 0
+        let bad = false
+        for c in cuts(f[3]) {
+            let n = if c > a.len() { a.len() } else { c }
+            if n > prev { http.np_reader_push(mut rd, a.view_of()[prev..n]); prev = n }
+            match (try rd.process()) {
+                .Ok(_) => (),
+                .Err(_) => { bad = true; break },
+            }
+            if rd.whole() { break }
+        }
+        if bad { o.push("ERR") } else if rd.whole() || rd.open_ended() {
+            let r2: Option<http.Reply> = try rd.reply()
+            match r2 {
+                .Some(r) => show_reply(r, mut o),
+                .None => o.push("ERR2"),
+            }
+        } else { o.push("MORE") }
+    } else if m == "CH" {
+        let d = http.ChunkedDecoder.new()
+        let out = std.bytes.Bytes.new()
+        match fb(mut d, a.view_of(), mut out) {
+            .Ok(n) => { o.push(if d.is_done() { "DONE " } else { "MORE " }); o.push_u64(n); o.push(" "); ph(mut o, out.view_of()) },
+            .Err(e) => o.push(e),
+        }
+        o.push("\t")
+        let d2 = http.ChunkedDecoder.new()
+        let o2 = std.bytes.Bytes.new()
+        let used: u64 = 0
+        let st: str = ""
+        for c in cuts(f[2]) {
+            let n = if c > a.len() { a.len() } else { c }
+            if n < used { continue }
+            match fb(mut d2, a.view_of()[used..n], mut o2) {
+                .Ok(k) => used += k,
+                .Err(e) => { st = e; break },
+            }
+            if d2.is_done() { break }
+        }
+        if st != "" { o.push(st) } else { o.push(if d2.is_done() { "DONE " } else { "MORE " }); o.push_u64(used); o.push(" "); ph(mut o, o2.view_of()) }
+        o.push("\t")
+        let d3 = http.ChunkedDecoder.new()
+        let rx = std.bytes.Bytes.new()
+        rx.push_bytes(b"HEAD")
+        let ol: u64 = 0
+        let prev: u64 = 0
+        let s3: str = ""
+        for c in cuts(f[2]) {
+            let n = if c > a.len() { a.len() } else { c }
+            if n > prev { rx.push_bytes(a.view_of()[prev..n]); prev = n }
+            match fi(mut d3, mut rx, mut ol) {
+                .Ok(_) => (),
+                .Err(e) => { s3 = e; break },
+            }
+            if d3.is_done() { break }
+        }
+        if s3 != "" { o.push(s3) } else { o.push(if d3.is_done() { "DONE " } else { "MORE " }); ph(mut o, rx.view_of()[4..4 + ol]) }
+    } else if m == "WS" {
+        match http.ws_decode_frame(a.view_of(), 100000) {
+            .Incomplete => o.push("MORE"),
+            .Malformed => o.push("ERR"),
+            .TooLarge { .. } => o.push("BIG"),
+            .Frame { frame, consumed } => { o.push(if frame.fin { "F1 " } else { "F0 " }); o.push_u64(frame.opcode.to_u64()); o.push(if frame.masked { " M " } else { " U " }); o.push_u64(consumed); o.push(" "); ph(mut o, frame.payload.view_of()) },
+        }
+    } else if m == "WE" {
+        let k = hx(f[3])
+        let mk: Option<[u8; 4]> = if k.len() == 4 { .Some([k[0], k[1], k[2], k[3]]) } else { .None }
+        let at: u64 = 0
+        let opc = std.bytes.parse_u64(f[2], 10, mut at) ?? 0
+        let e = http.ws_encode_frame(true, opc.to_u8(), a.view_of(), mk)
+        ph(mut o, e.view_of())
+    } else if m == "WK" {
+        o.push(http.websocket_accept_key(std.bytes.to_str(a.view_of()) ?? "BAD"))
+    } else if m == "DT" {
+        match http.parse_date(std.bytes.to_str(a.view_of()) ?? "BAD") {
+            .Some(t) => { let n: i64 = t.ns; o.push("${n}") },
+            .None => o.push("NONE"),
+        }
+    } else if m == "DH" {
+        let at: u64 = 0
+        let secs = std.bytes.parse_u64(f[2], 10, mut at) ?? 0
+        let h = http.date_header(std.time.Timestamp { ns: secs.to_i64() * 1000000000 })
+        ph(mut o, h)
+    } else if m == "SS" {
+        for mode in 0..2 {
+            let p = http.SseParser.new()
+            let prev: u64 = 0
+            let cs: Vec<u64> = if mode == 0 { [a.len()] } else { cuts(f[2]) }
+            for c in cs {
+                let n = if c > a.len() { a.len() } else { c }
+                if n < prev { continue }
+                let at: u64 = 0
+                let bad = false
+                loop {
+                    match (try p.step(a.view_of()[prev..n], mut at)) {
+                        .Ok(.Some(ev)) => show_ev(ev, mut o),
+                        .Ok(.None) => break,
+                        .Err(_) => o.push(" ERR"),
+                    }
+                }
+                let _ = bad
+                prev = n
+            }
+            if mode == 0 { o.push("\t") }
+        }
+    } else if m == "UR" {
+        let s = std.bytes.to_str(a.view_of()) ?? "BAD"
+        match (try http.parse_url(s)) {
+            .Ok(u) => { o.push("OK "); show_url(u, mut o); o.push(" "); ph(mut o, http.url_text(u)) },
+            .Err(_) => o.push("ERR"),
+        }
+    } else if m == "RL" {
+        let s = std.bytes.to_str(a.view_of()) ?? "BAD"
+        let b = std.bytes.to_str(hx(f[2]).view_of()) ?? "BAD"
+        match (try http.parse_url(s)) {
+            .Ok(u) => match (try http.resolve_location(u, b)) {
+                .Ok(v) => { o.push("OK "); show_url(v, mut o) },
+                .Err(_) => o.push("ERR"),
+            },
+            .Err(_) => o.push("BASE"),
+        }
+    } else if m == "CK" {
+        match http.Cookie.get(std.bytes.to_str(a.view_of()) ?? "", std.bytes.to_str(hx(f[2]).view_of()) ?? "") {
+            .Some(v) => { o.push("="); ph(mut o, v) },
+            .None => o.push("~"),
+        }
+    } else if m == "FM" {
+        for (k, v) in http.Form.parse(std.bytes.to_str(a.view_of()) ?? "") { o.push(" "); ph(mut o, k); o.push("="); ph(mut o, v) }
+    } else if m == "SE" {
+        let out = std.bytes.Bytes.new()
+        http.write_sse_event(mut out, og(f[2]), og(f[3]), std.bytes.to_str(a.view_of()) ?? "", .None)
+        ph(mut o, out.view_of())
+    } else if m == "JR" {
+        let lim = cuts(f[1])
+        let jar = http.CookieJar.with_key(std.crypto.SipKey.from_bytes([7u8; 16]), http.CookieJarLimits { max_cookie_bytes: lim[0], max_per_domain: lim[1], max_cookies: lim[2] })
+        for i in 2..f.len() {
+            let q: Vec<str> = f[i].split(":")
+            let k: str = q[0].clone()
+            if k == "p" { jar.prune_expired(si(q[1])); o.push("P "); continue }
+            let host: str = std.bytes.to_str(hx(q[1]).view_of()) ?? "BAD"
+            let path: str = std.bytes.to_str(hx(q[2]).view_of()) ?? "BAD"
+            if k == "s" {
+                let hd: str = std.bytes.to_str(hx(q[5]).view_of()) ?? "BAD"
+                o.push(if jar.store_set_cookie(host, path, q[3] == "1", hd, si(q[4])) { "Y" } else { "N" })
+                o.push_u64(jar.len()); o.push(" ")
+            } else {
+                match jar.cookie_header(host, path, q[3] == "1", si(q[4])) {
+                    .Some(h) => { o.push("="); ph(mut o, h); o.push(" ") },
+                    .None => o.push("~ "),
+                }
+            }
+        }
+    } else {
+        o.push("??")
+    }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        std.bytes.each_line(s, mut o) { ln, mut out =>
+            let t: str = std.bytes.to_str(ln) ?? ""
+            let r: str = ""
+            run(t.split("\t"), mut r)
+            out.push_str(r)
+            out.push_byte('\n')
+        }
+    }?
+    0
+}

@@ -1,7 +1,7 @@
 # blood-probe
 
 Differential-testing probes, issue reports, and suggested patches for the Blood language
-(anomalyco/blood, v0.0.19 pre-alpha, December 2026).
+(anomalyco/blood, v0.0.19 to v0.0.21 pre-alpha, December 2026).
 
 `RESULTS.md` is the report: what was tested, the benchmark numbers, and every upstream finding.
 `issues/` holds the exact issue bodies and patch comments posted to anomalyco/blood.
@@ -10,8 +10,9 @@ Differential-testing probes, issue reports, and suggested patches for the Blood 
 ## Layout
 
 - `RESULTS.md` — report, all rounds (Windows tool differentials, dev build on the lab 3090, jq.test conformance, patches).
-- `issues/01..22-*.md` and `*.patch` — upstream issue bodies, comments and diffs as posted.
+- `issues/01..51-*.md` and `*.patch` — upstream issue bodies, comments and diffs as posted.
 - `raw/` — differential/fuzz/probe scripts, plus `apply_*.py` scripts that patch a `dev` source tree.
+- `raw/round13/<lane>/` — round 13 library harnesses: Python generators and drivers, plus the small Blood programs they drive (`apps/`). Paths point at the lab machine.
 - `raw/run_jqtest_diff.py` needs jq's own `tests/jq.test` (from jq 1.8.2, MIT), not committed here.
 - `raw/setup3090_*.sh` — recipe for building `dev` from prebuilt release artifacts (no repo clone on the Windows box).
 
@@ -34,8 +35,11 @@ Differential-testing probes, issue reports, and suggested patches for the Blood 
 - #2756 bgrep `-S` smart-case differs from rg: literal-free patterns fold, uppercase property names block folding
 - #2758 bgrep `-U --json` merges consecutive lines into one match record where rg emits one per line
 - #2759 bgrep `-U --vimgrep` emits an extra `:1:1:` row for a zero-length submatch at column 1
-- #2760 bmd list stays tight when an item is only an unterminated HTML block opener separated by a blank line — patch verified (pkg/md/scan.blood `p.separated` on `.Raw` blank lines)
+- #2760 bmd list stays tight when an item is only an unterminated HTML block opener separated by a blank line — the first patch regressed; use the corrected one (comment issuecomment-8013793631)
 - #2969 bawk2 comparing a nonexistent field with a number is inconsistent (static-field literal fast path string-compares; variable/dynamic-index slow path numeric-compares via `Uninit`); POSIX text + busybox awk vs gawk/goawk matrix, root cause and fix direction in `apps/bawk2/vm/format.blood`
+- Round 13, libraries: #3352, #3353 (yaml), #3354, #3355, #3356 (bsqlite), #3357 (bgrep), #3359, #3360, #3361 (lua), #3362, #3363, #3364 (grammar), #3365, #3366 (git), #3371 to #3376 (svg), #3377 (sketch), #3378 (graph), #3379 (http). See the table in `RESULTS.md`.
+- Patches posted for #2756, #2758, #2759 and the escape part of #2708
+- #2707 and #2969 fixed and closed upstream
 - #2493 closed upstream by commit `55228f38` (PR #2723, docs examples fix)
 
 All issues and comments are posted on `anomalyco/blood` (which does not accept outside pull requests; suggested patches live in issue comments).

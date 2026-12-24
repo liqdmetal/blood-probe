@@ -1,0 +1,232 @@
+/// Probe: std bits and simd.
+namespace pr_simd
+
+fn hexv(c: u8) -> u8 { if c <= '9' { c - '0' } else { c - 'a' + 10 } }
+
+fn unhex(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        out.push(hexv(s.byte(i)) * 16 + hexv(s.byte(i + 1)))
+        i += 2
+    }
+    out
+}
+
+fn put_hex(mut o: std.bytes.Bytes, b: [u8]) {
+    let d = "0123456789abcdef"
+    for x in b {
+        o.push_byte(d.byte((x >> 4).to_u64()))
+        o.push_byte(d.byte((x & 15).to_u64()))
+    }
+}
+
+fn put_b(mut o: std.bytes.Bytes, b: bool) { o.push_str(if b { "1" } else { "0" }) }
+
+fn num(s: str) -> u64 { (std.num.parse_u64(s) catch { _ => 0u64 }) }
+
+fn o32(mut o: std.bytes.Bytes, x: Option<u32>) {
+    match x {
+        .Some(v) => o.push_u64(v.to_u64()),
+        .None => o.push_str("-"),
+    }
+}
+
+fn o64(mut o: std.bytes.Bytes, x: Option<u64>) {
+    match x {
+        .Some(v) => o.push_u64(v),
+        .None => o.push_str("-"),
+    }
+}
+
+@overflow(wrap)
+fn mixsum(xs: [u64]) -> u64 {
+    let s: u64 = 0
+    let i: u64 = 0
+    for x in xs {
+        i = i + 1
+        s = s + (x + 1) * i
+    }
+    s
+}
+
+
+fn sp(mut o: std.bytes.Bytes, x: u64) {
+    o.push_u64(x)
+    o.push_byte(' ')
+}
+
+@overflow(wrap)
+fn bits(mut o: std.bytes.Bytes, a: u64, b: u64, c: u64, n: u64) {
+    sp(mut o, a.popcount())
+    sp(mut o, a.leading_zeros())
+    sp(mut o, a.trailing_zeros())
+    sp(mut o, a.reverse_bits())
+    sp(mut o, a.swap_bytes())
+    sp(mut o, a.rotate_left(n))
+    sp(mut o, a.rotate_right(n))
+    sp(mut o, a.isqrt())
+    sp(mut o, a.prefix_xor())
+    sp(mut o, a.clmul(b))
+    sp(mut o, a.mul_hi(b))
+    sp(mut o, a.clear_lowest())
+    sp(mut o, a.saturating_add(b))
+    sp(mut o, a.saturating_sub(b))
+    sp(mut o, a.saturating_mul(b))
+    let w = a.mul_wide(b)
+    sp(mut o, w.hi)
+    sp(mut o, w.lo)
+    let (s, k) = std.u64.add_carry(a, b, c & 1)
+    sp(mut o, s)
+    sp(mut o, k)
+    let (s2, k2) = std.u64.sub_borrow(a, b, c & 1)
+    sp(mut o, s2)
+    sp(mut o, k2)
+    let dq: Option<(u64, u64)> = try std.u64.div_rem_wide(std.u64.Wide { hi: b, lo: a }, c)
+    if dq is .Some(q) {
+        sp(mut o, q.0)
+        sp(mut o, q.1)
+    } else { o.push_str("- - ") }
+    let x = a.to_u32()
+    let y = b.to_u32()
+    sp(mut o, x.popcount().to_u64())
+    sp(mut o, x.leading_zeros().to_u64())
+    sp(mut o, x.trailing_zeros().to_u64())
+    sp(mut o, x.reverse_bits().to_u64())
+    sp(mut o, x.swap_bytes().to_u64())
+    sp(mut o, x.rotate_left(n.to_u32()).to_u64())
+    sp(mut o, x.mul_hi(y).to_u64())
+    sp(mut o, x.saturating_mul(y).to_u64())
+    sp(mut o, x.cast_signed().saturating_mul(y.cast_signed()).cast_unsigned().to_u64())
+    sp(mut o, x.cast_signed().saturating_sub(y.cast_signed()).cast_unsigned().to_u64())
+    sp(mut o, x.isqrt().to_u64())
+}
+
+fn i8s(mut o: std.bytes.Bytes, x: [i8]) {
+    let b: Vec<u8> = []
+    for v in x { b.push(v.to_u8()) }
+    put_hex(mut o, b.view_of())
+    o.push_byte(32u8)
+}
+
+fn u8s(mut o: std.bytes.Bytes, x: [u8]) {
+    put_hex(mut o, x)
+    o.push_byte(' ')
+}
+
+@overflow(wrap)
+fn s16(mut o: std.bytes.Bytes, a8: [u8], b8: [u8], k: u32) {
+    let a = std.simd.u8x16.load(a8, 0)
+    let b = std.simd.u8x16.load(b8, 0)
+    let q: Vec<simd<u8, 16>> = [a + b, a - b, a * b, a & b, a ^ b, a.sat_add(b), a.sat_sub(b), a.min(b), a.max(b), a.popcount(), a.swizzle(b), std.simd.u8x16.alignr(a, b, k), a.compress(a > b), std.simd.u8x16.select(a >= b, a, b), a.to_ascii_lower()]
+    for v in q {
+        u8s(mut o, v.to_array())
+    }
+    sp(mut o, a.reduce_add().to_u64())
+    sp(mut o, (a == b).bitmask().to_u64())
+    sp(mut o, (a < b).bitmask().to_u64())
+    sp(mut o, (a.in_range(48, 90)).bitmask().to_u64())
+    let i = std.simd.i8x16.load(a8, 0)
+    let j = std.simd.i8x16.load(b8, 0)
+    let q2: Vec<simd<i8, 16>> = [i.sat_add(j), i.sat_sub(j), i.min(j), i.max(j)]
+    for v in q2 {
+        i8s(mut o, v.to_array())
+    }
+    sp(mut o, (i < j).bitmask().to_u64())
+    sp(mut o, i.reduce_add().to_u8().to_u64())
+    let t = std.simd.u8x16.load_tail(a8, 16 + 3, 7)
+    u8s(mut o, t.to_array())
+}
+
+@overflow(wrap)
+fn s32(mut o: std.bytes.Bytes, a8: [u8], b8: [u8], k: u32) {
+    let a = std.simd.u8x32.load(a8, 0)
+    let b = std.simd.u8x32.load(b8, 0)
+    let q: Vec<simd<u8, 32>> = [a + b, a - b, a * b, a & b, a ^ b, a.sat_add(b), a.sat_sub(b), a.min(b), a.max(b), a.popcount(), a.swizzle(b), std.simd.u8x32.alignr(a, b, k), a.compress(a > b), std.simd.u8x32.select(a >= b, a, b), a.to_ascii_lower()]
+    for v in q {
+        u8s(mut o, v.to_array())
+    }
+    sp(mut o, a.reduce_add().to_u64())
+    sp(mut o, (a == b).bitmask().to_u64())
+    sp(mut o, (a < b).bitmask().to_u64())
+    sp(mut o, (a.in_range(48, 90)).bitmask().to_u64())
+    let i = std.simd.i8x32.load(a8, 0)
+    let j = std.simd.i8x32.load(b8, 0)
+    let q2: Vec<simd<i8, 32>> = [i.sat_add(j), i.sat_sub(j), i.min(j), i.max(j)]
+    for v in q2 {
+        i8s(mut o, v.to_array())
+    }
+    sp(mut o, (i < j).bitmask().to_u64())
+    sp(mut o, i.reduce_add().to_u8().to_u64())
+    let t = std.simd.u8x32.load_tail(a8, 32 + 3, 7)
+    u8s(mut o, t.to_array())
+}
+
+@overflow(wrap)
+fn s64(mut o: std.bytes.Bytes, a8: [u8], b8: [u8], k: u32) {
+    let a = std.simd.u8x64.load(a8, 0)
+    let b = std.simd.u8x64.load(b8, 0)
+    let q: Vec<simd<u8, 64>> = [a + b, a - b, a * b, a & b, a ^ b, a.sat_add(b), a.sat_sub(b), a.min(b), a.max(b), a.popcount(), a.swizzle(b), std.simd.u8x64.alignr(a, b, k), a.compress(a > b), std.simd.u8x64.select(a >= b, a, b), a.to_ascii_lower()]
+    for v in q {
+        u8s(mut o, v.to_array())
+    }
+    sp(mut o, a.reduce_add().to_u64())
+    sp(mut o, (a == b).bitmask())
+    sp(mut o, (a < b).bitmask())
+    sp(mut o, (a.in_range(48, 90)).bitmask())
+    let i = std.simd.i8x64.load(a8, 0)
+    let j = std.simd.i8x64.load(b8, 0)
+    let q2: Vec<simd<i8, 64>> = [i.sat_add(j), i.sat_sub(j), i.min(j), i.max(j)]
+    for v in q2 {
+        i8s(mut o, v.to_array())
+    }
+    sp(mut o, (i < j).bitmask())
+    sp(mut o, i.reduce_add().to_u8().to_u64())
+    let t = std.simd.u8x64.load_tail(a8, 50, 7)
+    u8s(mut o, t.to_array())
+}
+
+fn i4(mut o: std.bytes.Bytes, v: [i32]) {
+    for x in v { sp(mut o, x.cast_unsigned().to_u64()) }
+}
+
+fn dots(mut o: std.bytes.Bytes, a8: [u8], b8: [u8], acc: i32) {
+    let ua = std.simd.u8x16.load(a8, 0)
+    let ub = std.simd.u8x16.load(b8, 0)
+    let a = std.simd.i8x16.load(a8, 0)
+    let b = std.simd.i8x16.load(b8, 0)
+    let c = std.simd.i32x4.splat(acc)
+    i4(mut o, std.simd.i8x16.sdot(c, a, b).to_array())
+    i4(mut o, std.simd.u8x16.usdot(c, ua, b).to_array())
+    for x in std.simd.u8x16.udot(std.simd.u32x4.splat(acc.cast_unsigned()), ua, ub).to_array() { sp(mut o, x.to_u64()) }
+    let a32 = std.simd.i8x32.load(a8, 0)
+    let b32 = std.simd.i8x32.load(b8, 0)
+    i4(mut o, std.simd.i8x32.sdot(std.simd.i32x8.splat(acc), a32, b32).to_array())
+    i4(mut o, std.simd.u8x32.usdot(std.simd.i32x8.splat(acc), std.simd.u8x32.load(a8, 0), b32).to_array())
+    i4(mut o, std.simd.u8x64.usdot(std.simd.i32x16.splat(acc), std.simd.u8x64.load(a8, 0), std.simd.i8x64.load(b8, 0)).to_array())
+    let w = std.simd.i16x16.widen_u8(ua)
+    let z = std.simd.i16x16.widen_i8(b)
+    i4(mut o, w.madd(z).to_array())
+}
+
+fn go(s: [u8], mut o: std.bytes.Bytes) {
+    let text = (std.text.from_utf8_slice(s) catch { _ => "" })
+    for ln in text.lines() {
+        let t = ln.split(" ")
+        if t[0] == "B" { bits(mut o, num(t[1]), num(t[2]), num(t[3]), num(t[4])) } else {
+            let a = unhex(t[1])
+            let b = unhex(t[2])
+            let k = num(t[3]).to_u32()
+            s16(mut o, a, b, k % 17)
+            s32(mut o, a, b, k % 33)
+            s64(mut o, a, b, k)
+            dots(mut o, a, b, num(t[4]).to_u32().cast_signed())
+        }
+        o.push_byte('\n')
+    }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o => go(s, mut o) }?
+    0
+}

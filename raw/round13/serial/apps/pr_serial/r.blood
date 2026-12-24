@@ -1,0 +1,38 @@
+namespace pr_serial
+
+/// Runs length-prefixed cases through one reused Doc.
+pub fn r_run(sub: u8, d: [u8], mut o: std.bytes.Bytes) {
+    let ys: yaml.ParseScratch = yaml.ParseScratch.new()
+    let yd: yaml.Doc = yaml.Doc.new()
+    let cd: cbor.Doc = cbor.Doc.new()
+    let md: msgpack.Doc = msgpack.Doc.new()
+    let jd: std.json.Doc = std.json.Doc.new()
+    let i: u64 = 0
+    while i + 4 <= d.len {
+        let n: u64 = std.bytes.load_u32_le(d, i).to_u64()
+        let c: [u8] = d[i + 4..i + 4 + n]
+        i += 4 + n
+        match sub {
+            'y' => {
+                if (try yaml.Doc.parse_all_bytes_into(c, mut ys, mut yd)) is .Err(e) { o.push_str("ERR ${e.kind} ${e.line}:${e.col} ${e.msg}") } else { hex(mut o, std.bytes.of_str(yd.to_events()).view_of()) }
+            },
+            'v' => {
+                if (try yaml.Doc.parse_all_view_into(c, mut ys, mut yd)) is .Err(e) { o.push_str("ERR ${e.kind} ${e.line}:${e.col} ${e.msg}") } else { hex(mut o, std.bytes.of_str(yd.to_events_with(c)).view_of()) }
+            },
+            'c' => {
+                if (try cbor.Doc.parse_into(mut cd, c, cbor.Options { reject_duplicate_keys: true })) is .Err(e) { o.push_str("ERR ${e.at} ${e.fault}") } else { hex(mut o, cd.encode(c).view_of()) }
+            },
+            'm' => {
+                if (try msgpack.Doc.decode_into(c, mut md, msgpack.Options.standard())) is .Err(e) {
+                    o.push_str("ERR ${e.at} ${e.fault}")
+                } else {
+                    if (try msgpack.encode_value(md.to_value(md.root()))) is .Ok(v) { hex(mut o, v.view_of()) }
+                }
+            },
+            _ => {
+                if (try std.json.Doc.parse_bytes_into(mut jd, c)) is .Err(e) { o.push_str("ERR ${e.at} ${e.expected}") } else { hex(mut o, std.bytes.of_str(jd.encode()).view_of()) }
+            },
+        }
+        o.push_byte('\n')
+    }
+}

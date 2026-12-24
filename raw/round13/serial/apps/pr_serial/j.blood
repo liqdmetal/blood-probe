@@ -1,0 +1,201 @@
+namespace pr_serial
+
+priv fn j_err(e: std.json.Bad, mut o: std.bytes.Bytes) { o.push_str("ERR ${e.at} ${e.expected}") }
+
+priv fn j_cur(c: std.json.Cursor, mut o: std.bytes.Bytes) fails { std.json.Bad } {
+    match c.kind()? {
+        .Object => {
+            o.push_byte('{')
+            let first: bool = true
+            let w: std.json.Cursor = c
+            while w.next_field()? is .Some(f) {
+                if !first { o.push_byte(',') }
+                first = false
+                std.json.push_str(mut o, f.key_str()?)
+                o.push_byte(':')
+                j_cur(f.value, mut o)?
+            }
+            o.push_byte('}')
+        },
+        .Array => {
+            o.push_byte('[')
+            let first: bool = true
+            let w: std.json.Cursor = c
+            while w.next_elem()? is .Some(f) {
+                if !first { o.push_byte(',') }
+                first = false
+                j_cur(f, mut o)?
+            }
+            o.push_byte(']')
+        },
+        .Str => std.json.push_str(mut o, c.as_str()?),
+        .Bool => o.push_str(if c.as_bool()? { "true" } else { "false" }),
+        .Null => {
+            c.as_null()?
+            o.push_str("null")
+        },
+        .Number => o.push_bytes(c.raw()?),
+    }
+}
+
+priv fn j_pull(mut p: std.json.Pull, mut o: std.bytes.Bytes) fails { std.json.Bad } {
+    match p.peek_kind()? {
+        .Object => {
+            p.enter_object()?
+            o.push_byte('{')
+            let first: bool = true
+            while p.next_field_key()? is .Some(f) {
+                if !first { o.push_byte(',') }
+                first = false
+                std.json.push_str(mut o, std.json.key_str(f)?)
+                o.push_byte(':')
+                j_pull(mut p, mut o)?
+            }
+            o.push_byte('}')
+        },
+        .Array => {
+            p.enter_array()?
+            o.push_byte('[')
+            let first: bool = true
+            while p.next_elem_kind()? is .Some(_) {
+                if !first { o.push_byte(',') }
+                first = false
+                j_pull(mut p, mut o)?
+            }
+            o.push_byte(']')
+        },
+        .Str => std.json.push_str(mut o, p.read_str()?),
+        .Bool => o.push_str(if p.read_bool()? { "true" } else { "false" }),
+        .Null => {
+            p.read_null()?
+            o.push_str("null")
+        },
+        .Number => o.push_bytes(p.read_raw()?),
+    }
+}
+
+priv fn j_pull_all(d: [u8], mut o: std.bytes.Bytes) fails { std.json.Bad } {
+    let p: std.json.Pull = std.json.Pull.new(d)
+    j_pull(mut p, mut o)?
+    if !p.at_end() { o.push_str("ERR trailing") }
+}
+
+priv fn j_doc(d: [u8], sub: u8, mut o: std.bytes.Bytes) fails { std.json.Bad } {
+    let doc: std.json.Doc = std.json.Doc.parse_bytes(d)?
+    if sub == 'd' { o.push_str(doc.encode()) } else { o.push_str(doc.to_value().encode()) }
+}
+
+priv fn j_framer(d: [u8], n: u64, mut o: std.bytes.Bytes) {
+    let f: std.json.Framer = std.json.Framer.new()
+    let at: u64 = 0
+    while at < d.len {
+        let e: u64 = if at + n > d.len { d.len } else { at + n }
+        let c: [u8] = d[at..e]
+        while c.len > 0 {
+            match f.feed(c) {
+                .Value { span, consumed } => {
+                    o.push_str("V ")
+                    hex(mut o, f.value(c, span))
+                    o.push_byte('\n')
+                    c = c[consumed..c.len]
+                },
+                .NeedMore => break,
+                _ => {
+                    o.push_str("ERR")
+                    return
+                },
+            }
+        }
+        at = e
+    }
+    let e: [u8] = d[0..0]
+    match f.finish() {
+        .Value { span, .. } => {
+            o.push_str("V ")
+            hex(mut o, f.value(e, span))
+            o.push_byte('\n')
+        },
+        .Eof => {},
+        _ => o.push_str("ERR"),
+    }
+}
+
+priv fn j_num(d: [u8], mut o: std.bytes.Bytes) {
+    match (try std.json.decode_bytes<f64>(d)) {
+        .Ok(v) => o.push_str("f=${v.to_bits()} "),
+        .Err(_) => o.push_str("f=E "),
+    }
+    match (try std.json.decode_bytes<f32>(d)) {
+        .Ok(v) => o.push_str("g=${v.to_bits()} "),
+        .Err(_) => o.push_str("g=E "),
+    }
+    match (try std.json.decode_bytes<i64>(d)) {
+        .Ok(v) => o.push_str("i=${v} "),
+        .Err(_) => o.push_str("i=E "),
+    }
+    match (try std.json.decode_bytes<u64>(d)) {
+        .Ok(v) => o.push_str("u=${v} "),
+        .Err(_) => o.push_str("u=E "),
+    }
+    match (try std.json.Cursor.new(d).as_f64()) {
+        .Ok(v) => o.push_str("cf=${v.to_bits()} "),
+        .Err(_) => o.push_str("cf=E "),
+    }
+    match (try std.json.Cursor.new(d).as_i64()) {
+        .Ok(v) => o.push_str("ci=${v} "),
+        .Err(_) => o.push_str("ci=E "),
+    }
+    match (try std.json.Cursor.new(d).as_u64()) {
+        .Ok(v) => o.push_str("cu=${v}"),
+        .Err(_) => o.push_str("cu=E"),
+    }
+}
+
+pub fn j_run(sub: u8, n: u64, d: [u8], mut o: std.bytes.Bytes) {
+    match sub {
+        'v' => {
+            match (try std.json.Value.parse_bytes(d)) {
+                .Ok(v) => o.push_str(v.encode()),
+                .Err(e) => j_err(e, mut o),
+            }
+        },
+        'd' | 'D' => {
+            if (try j_doc(d, sub, mut o)) is .Err(e) { j_err(e, mut o) }
+        },
+        'c' => {
+            if (try j_cur(std.json.Cursor.new(d), mut o)) is .Err(e) { j_err(e, mut o) }
+        },
+        'p' => {
+            if (try j_pull_all(d, mut o)) is .Err(e) { j_err(e, mut o) }
+        },
+        'f' => j_framer(d, n, mut o),
+        'n' => j_num(d, mut o),
+        'y' => {
+            if (try std.json.format_pretty_into(d, std.json.PrettyOptions { indent: n / 10, escape_non_ascii: n % 10 == 1 }, mut o)) is .Err(e) { j_err(e, mut o) }
+        },
+        'e' => {
+            let i: u64 = 0
+            while i + 8 <= d.len {
+                let b: u64 = std.bytes.load_u64_le(d, i)
+                o.push_str(std.json.encode(std.f64.from_bits(b)))
+                o.push_byte(' ')
+                o.push_str(std.json.encode(std.f32.from_bits((b & 0xffff_ffff).to_u32())))
+                o.push_byte('\n')
+                i += 8
+            }
+        },
+        's' => {
+            let r: Result<str, std.Malformed> = try std.text.from_utf8_slice(d)
+            if r is .Ok(s) {
+                std.json.push_str_with(mut o, s, std.json.PutStrOptions { escape_non_ascii: n == 1 })
+            }
+        },
+        _ => {
+            let at: u64 = 0
+            match (try std.json.skip_value(d, mut at)) {
+                .Ok(_) => o.push_str("ok ${std.json.skip_ws(d, at) == d.len}"),
+                .Err(e) => j_err(e, mut o),
+            }
+        },
+    }
+}

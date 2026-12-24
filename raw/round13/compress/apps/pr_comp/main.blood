@@ -1,0 +1,485 @@
+/// Probe: length-prefixed codec cases.
+namespace pr_comp
+
+fn u32_at(s: [u8], at: u64) -> u64 {
+    s[at].to_u64() | (s[at + 1].to_u64() << 8u64) | (s[at + 2].to_u64() << 16u64) | (s[at + 3].to_u64() << 24u64)
+}
+
+fn put32(mut out: std.bytes.Bytes, n: u64) {
+    out.push_byte((n & 255u64).to_u8())
+    out.push_byte(((n >> 8u64) & 255u64).to_u8())
+    out.push_byte(((n >> 16u64) & 255u64).to_u8())
+    out.push_byte(((n >> 24u64) & 255u64).to_u8())
+}
+
+fn emit(mut out: std.bytes.Bytes, st: u8, v: [u8]) {
+    out.push_byte(st)
+    put32(mut out, v.len)
+    out.push_bytes(v)
+}
+
+fn dopt(max: u64) -> std.compress.deflate.Options {
+    std.compress.deflate.Options { max_out: max }
+}
+
+fn zlib_exact(d: [u8], n: u64) -> Vec<u8> fails { std.compress.deflate.Error } {
+    std.compress.deflate.inflate_into_exact(d, n, 1000000u64)?
+}
+
+fn chunk_end(at: u64, step: u64, len: u64) -> u64 {
+    let s = if step == 0u64 { 1u64 } else { step }
+    if at + s > len { len } else { at + s }
+}
+
+fn gz_stream(d: [u8], max: u64, step: u64) -> Vec<u8> fails { std.compress.gzip.Error } {
+    let dec = std.compress.gzip.Decoder.with_options(std.compress.gzip.Options { max_out: max })
+    let out: Vec<u8> = Vec.new()
+    let at = 0u64
+    while at < d.len {
+        let e = chunk_end(at, step, d.len)
+        dec.push_bounded(d[at..e], 0u64, mut out)?
+        at = e
+    }
+    dec.finish(mut out)?
+    out
+}
+
+fn gz_bounded(d: [u8], max: u64, step: u64) -> Vec<u8> fails { std.compress.gzip.Error } {
+    let dec = std.compress.gzip.Decoder.with_options(std.compress.gzip.Options { max_out: max })
+    let out: Vec<u8> = Vec.new()
+    let at = 0u64
+    let inner = (step * 7u64) % 97u64 + 1u64
+    while at < d.len {
+        let e = chunk_end(at, step, d.len)
+        dec.push_bounded(d[at..e], inner, mut out)?
+        at = e
+        loop {
+            let r = dec.push_bounded(b"", inner, mut out)?
+            if r.1 == 0u64 { break }
+        }
+    }
+    loop {
+        let n = dec.finish_bounded(inner, mut out)?
+        if n == 0u64 { break }
+    }
+    dec.finish(mut out)?
+    out
+}
+
+fn zstd_stream(d: [u8], max: u64, step: u64) -> Vec<u8> fails { std.compress.zstd.Error } {
+    let dec = std.compress.zstd.Decoder.with_options(std.compress.zstd.DecodeOptions { max_out: max, max_window: 134217728u64 })
+    let out: Vec<u8> = Vec.new()
+    let at = 0u64
+    while at < d.len {
+        let e = chunk_end(at, step, d.len)
+        dec.push(d[at..e], mut out)?
+        at = e
+    }
+    dec.finish(mut out)?
+    out
+}
+
+fn zstd_bounded(d: [u8], max: u64, step: u64) -> Vec<u8> fails { std.compress.zstd.Error } {
+    let dec = std.compress.zstd.Decoder.with_options(std.compress.zstd.DecodeOptions { max_out: max, max_window: 134217728u64 })
+    let out: Vec<u8> = Vec.new()
+    let at = 0u64
+    let inner = (step * 7u64) % 97u64 + 1u64
+    while at < d.len {
+        let e = chunk_end(at, step, d.len)
+        let r = dec.push_bounded(d[at..e], inner, mut out)?
+        at = at + r.0
+    }
+    loop {
+        let r = dec.push_bounded(b"", inner, mut out)?
+        if r.1 == 0u64 { break }
+    }
+    dec.finish(mut out)?
+    out
+}
+
+fn zstd_dict_dec(a: [u8], d: [u8], max: u64) -> Vec<u8> fails { std.compress.zstd.Error } {
+    let dict = std.compress.zstd.Dict.parse(a)?
+    std.compress.zstd.decompress_with_dict(d, dict, max)?
+}
+
+fn zstd_stream_dict(a: [u8], d: [u8], max: u64, step: u64) -> Vec<u8> fails { std.compress.zstd.Error } {
+    let dict = std.compress.zstd.Dict.parse(a)?
+    let dec = std.compress.zstd.Decoder.with_dict(std.compress.zstd.DecodeOptions { max_out: max, max_window: 134217728u64 }, dict)
+    let out: Vec<u8> = Vec.new()
+    let at = 0u64
+    while at < d.len {
+        let e = chunk_end(at, step, d.len)
+        dec.push(d[at..e], mut out)?
+        at = e
+    }
+    dec.finish(mut out)?
+    out
+}
+
+fn zstd_dict_comp(a: [u8], d: [u8], wl: u64) -> Vec<u8> fails { std.compress.zstd.Error } {
+    let dict = std.compress.zstd.Dict.parse(a)?
+    std.compress.zstd.compress_with_dict_options(d, dict, std.compress.zstd.EncodeOptions { window_log: wl })
+}
+
+fn zstd_enc(d: [u8], wl: u64, step: u64, a: [u8]) -> Vec<u8> fails { std.compress.zstd.EncodeError } {
+    let fl = if a.len > 0 { a[0u64].to_u64() } else { 0u64 }
+    let cs: Option<u64> = if fl & 1u64 == 1u64 { .Some(d.len) } else { .None }
+    let e = std.compress.zstd.Encoder.with_options(std.compress.zstd.EncodeOptions { window_log: wl, checksum: fl & 2u64 == 2u64, content_size: cs })
+    let out: Vec<u8> = Vec.new()
+    let at = 0u64
+    while at < d.len {
+        let n = chunk_end(at, step, d.len)
+        e.push(d[at..n], mut out)
+        if fl & 4u64 == 4u64 { e.flush(mut out) }
+        at = n
+    }
+    e.finish(mut out)?
+    out
+}
+
+fn lz4_slice(d: [u8], n: u64) -> Vec<u8> fails { lz4.Error } {
+    let buf: Vec<u8> = Vec.with_capacity(n)
+    for _ in 0..n { buf.push(0u8) }
+    let k = lz4.decompress_frame_slice(d, mut buf[..])?
+    buf.truncate(k)
+    buf
+}
+
+fn lz4_block_dict_dec(a: [u8], d: [u8], n: u64) -> Vec<u8> fails { lz4.Error } {
+    let buf: Vec<u8> = Vec.with_capacity(n + a.len)
+    buf.push_bytes(a)
+    for _ in 0..n { buf.push(0u8) }
+    let k = lz4.decompress_block_slice_at(d, mut buf[..], a.len)?
+    let out: Vec<u8> = Vec.new()
+    out.push_bytes(buf[a.len..a.len + k])
+    out
+}
+
+fn lz4_accel(d: [u8], acc: u64) -> Vec<u8> fails { lz4.Error } {
+    let n = lz4.compress_bound(d.len)
+    let buf: Vec<u8> = Vec.with_capacity(n)
+    for _ in 0..n { buf.push(0u8) }
+    let sc = lz4.CompressScratch.new()
+    let k = lz4.compress_block_slice_accel(d, mut buf[..], acc.to_u32(), mut sc)?
+    buf.truncate(k)
+    buf
+}
+
+fn lz4_frame(d: [u8], bs: u64, fl: u64) -> Vec<u8> {
+    let b: lz4.BlockSize = if bs == 0u64 { .K64 } else if bs == 1u64 { .K256 } else if bs == 2u64 { .M1 } else { .M4 }
+    lz4.compress_frame_with_options(d, lz4.FrameOptions { block_size: b, content_size: fl & 1u64 == 1u64, content_checksum: fl & 2u64 == 2u64, block_checksum: fl & 4u64 == 4u64 })
+}
+
+fn snappy_slice(d: [u8], n: u64) -> Vec<u8> fails { snappy.Error } {
+    let buf: Vec<u8> = Vec.with_capacity(n)
+    for _ in 0..n { buf.push(0u8) }
+    let k = snappy.decompress_frame_slice(d, mut buf[..])?
+    buf.truncate(k)
+    buf
+}
+
+fn snappy_stream(d: [u8], max: u64, step: u64) -> Vec<u8> fails { snappy.Error } {
+    let dec = snappy.FrameDecoder.new(max)
+    let out: Vec<u8> = Vec.new()
+    let at = 0u64
+    while at < d.len {
+        let e = chunk_end(at, step, d.len)
+        dec.feed_into(d[at..e], mut out)?
+        at = e
+    }
+    dec.finish()?
+    out
+}
+
+fn snappy_enc_stream(d: [u8], step: u64) -> Vec<u8> {
+    let enc = snappy.FrameEncoder.new()
+    let out: Vec<u8> = Vec.new()
+    let at = 0u64
+    while at < d.len {
+        let e = chunk_end(at, step, d.len)
+        enc.write_into(d[at..e], mut out)
+        at = e
+    }
+    enc.finish_into(mut out)
+    out
+}
+
+fn xz_enc(d: [u8], c: u64) -> Vec<u8> {
+    let ck: xz.Check = if c == 0u64 { .None } else if c == 1u64 { .Crc32 } else if c == 4u64 { .Crc64 } else { .Sha256 }
+    xz.compress_with(d, xz.EncodeOptions { check: ck })
+}
+
+fn deflate_prefix(d: [u8], n: u64) -> Vec<u8> fails { std.compress.deflate.Error } {
+    let out: Vec<u8> = Vec.new()
+    let r = std.compress.deflate.inflate_zlib_prefix_into(d, dopt(n), mut out)?
+    let t: Vec<u8> = Vec.new()
+    t.push_bytes(std.bytes.of_str(std.text.show(r)).view_of())
+    t.push(10u8)
+    t.push_bytes(out[..])
+    t
+}
+
+fn zlib_consumed(d: [u8], n: u64) -> Vec<u8> fails { std.compress.deflate.Error } {
+    let out: Vec<u8> = Vec.new()
+    let r = std.compress.deflate.inflate_zlib_consumed_into(d, dopt(n), mut out)?
+    let t: Vec<u8> = Vec.new()
+    t.push_bytes(std.bytes.of_str(std.text.show(r)).view_of())
+    t.push(10u8)
+    t.push_bytes(out[..])
+    t
+}
+
+fn op1(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try std.compress.deflate.inflate(d, dopt(p1))) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op2(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try std.compress.deflate.inflate_zlib(d, dopt(p1))) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op3(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try zlib_exact(d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op4(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try gz_stream(d, p1, p2)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op6(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try std.compress.zstd.decompress(d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op7(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try zstd_stream(d, p1, p2)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op8(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try zstd_dict_dec(a, d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op9(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try lz4.decompress_block(d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op10(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try lz4.decompress_frame(d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op11(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try lz4_slice(d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op12(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try snappy.decompress(d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op13(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try snappy.decompress_frame(d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op14(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try snappy_stream(d, p1, p2)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op15(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try brotli.decompress(d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op16(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try xz.decompress(d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op17(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try snappy_slice(d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op18(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try lz4_block_dict_dec(a, d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op19(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try zstd_stream_dict(a, d, p1, p2)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op20(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try deflate_prefix(d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op21(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try gz_bounded(d, p1, p2)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op22(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try zstd_bounded(d, p1, p2)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op23(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try zlib_consumed(d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op40(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try lz4.compress_block(d)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op41(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try lz4.compress_block_with_dict(d, a)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op42(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try snappy.compress(d)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op43(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try zstd_enc(d, p1, p2, a)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op44(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try zstd_dict_comp(a, d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn op45(a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match (try lz4_accel(d, p1)) {
+        .Ok(v) => emit(mut out, 0u8, v[..]),
+        .Err(e) => emit(mut out, 1u8, std.bytes.of_str(std.text.show(e)).view_of()),
+    }
+}
+
+fn run(op: u8, a: [u8], d: [u8], p1: u64, p2: u64, mut out: std.bytes.Bytes) {
+    match op {
+        1u8 => op1(a, d, p1, p2, mut out),
+        2u8 => op2(a, d, p1, p2, mut out),
+        3u8 => op3(a, d, p1, p2, mut out),
+        4u8 => op4(a, d, p1, p2, mut out),
+        6u8 => op6(a, d, p1, p2, mut out),
+        7u8 => op7(a, d, p1, p2, mut out),
+        8u8 => op8(a, d, p1, p2, mut out),
+        9u8 => op9(a, d, p1, p2, mut out),
+        10u8 => op10(a, d, p1, p2, mut out),
+        11u8 => op11(a, d, p1, p2, mut out),
+        12u8 => op12(a, d, p1, p2, mut out),
+        13u8 => op13(a, d, p1, p2, mut out),
+        14u8 => op14(a, d, p1, p2, mut out),
+        15u8 => op15(a, d, p1, p2, mut out),
+        16u8 => op16(a, d, p1, p2, mut out),
+        17u8 => op17(a, d, p1, p2, mut out),
+        18u8 => op18(a, d, p1, p2, mut out),
+        19u8 => op19(a, d, p1, p2, mut out),
+        20u8 => op20(a, d, p1, p2, mut out),
+        21u8 => op21(a, d, p1, p2, mut out),
+        22u8 => op22(a, d, p1, p2, mut out),
+        23u8 => op23(a, d, p1, p2, mut out),
+        40u8 => op40(a, d, p1, p2, mut out),
+        41u8 => op41(a, d, p1, p2, mut out),
+        42u8 => op42(a, d, p1, p2, mut out),
+        43u8 => op43(a, d, p1, p2, mut out),
+        44u8 => op44(a, d, p1, p2, mut out),
+        45u8 => op45(a, d, p1, p2, mut out),
+        30u8 => emit(mut out, 0u8, (std.compress.deflate.deflate_level(d, p1.to_u8()))[..]),
+        31u8 => emit(mut out, 0u8, (std.compress.deflate.deflate_zlib_level(d, p1.to_u8()))[..]),
+        32u8 => emit(mut out, 0u8, (std.compress.gzip.compress_level(d, p1.to_u8()))[..]),
+        33u8 => emit(mut out, 0u8, (std.compress.zstd.compress(d))[..]),
+        34u8 => emit(mut out, 0u8, (lz4_frame(d, p1, p2))[..]),
+        35u8 => emit(mut out, 0u8, (snappy.compress_frame(d))[..]),
+        36u8 => emit(mut out, 0u8, (snappy_enc_stream(d, p1))[..]),
+        37u8 => emit(mut out, 0u8, (xz_enc(d, p1))[..]),
+        _ => emit(mut out, 2u8, b""),
+    }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o =>
+        let at = 0u64
+        while at + 17u64 <= s.len {
+            let op = s[at]
+            let p1 = u32_at(s, at + 1u64)
+            let p2 = u32_at(s, at + 5u64)
+            let al = u32_at(s, at + 9u64)
+            let dl = u32_at(s, at + 13u64)
+            at = at + 17u64
+            run(op, s[at..at + al], s[at + al..at + al + dl], p1, p2, mut o)
+            at = at + al + dl
+        }
+    }?
+    0
+}

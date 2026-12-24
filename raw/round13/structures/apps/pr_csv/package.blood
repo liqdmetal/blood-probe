@@ -1,0 +1,7 @@
+Package {
+    name: "pr_csv"
+    src: "."
+    entry: "pr_csv.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "csv" }]
+}

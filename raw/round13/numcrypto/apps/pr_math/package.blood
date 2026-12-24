@@ -1,0 +1,7 @@
+Package {
+    name: "pr_math"
+    src: "."
+    entry: "pr_math.main"
+    ffi: Ffi {}
+    deps: []
+}

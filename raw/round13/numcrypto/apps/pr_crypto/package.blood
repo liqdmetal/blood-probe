@@ -1,0 +1,7 @@
+Package {
+    name: "pr_crypto"
+    src: "."
+    entry: "pr_crypto.main"
+    ffi: Ffi {}
+    deps: []
+}

@@ -1,0 +1,7 @@
+Package {
+    name: "pr_bsq"
+    src: "."
+    entry: "pr_bsq.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "bsqlite", caps: [.Clock, .Fs, .Stdio] }]
+}

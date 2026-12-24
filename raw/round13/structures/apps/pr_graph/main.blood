@@ -1,0 +1,335 @@
+/// Probe: graph ops.
+namespace pr_graph
+
+fn hexv(c: u8) -> u8 { if c <= '9' { c - '0' } else { c - 'a' + 10 } }
+
+fn unhex(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let i: u64 = 0
+    while i + 1 < s.len() {
+        out.push(hexv(s.byte(i)) * 16 + hexv(s.byte(i + 1)))
+        i += 2
+    }
+    out
+}
+
+fn put_hex(mut o: std.bytes.Bytes, b: [u8]) {
+    let d = "0123456789abcdef"
+    for x in b {
+        o.push_byte(d.byte((x >> 4).to_u64()))
+        o.push_byte(d.byte((x & 15).to_u64()))
+    }
+}
+
+fn put_b(mut o: std.bytes.Bytes, b: bool) { o.push_str(if b { "1" } else { "0" }) }
+
+fn num(s: str) -> u64 { (std.num.parse_u64(s) catch { _ => 0u64 }) }
+
+fn o32(mut o: std.bytes.Bytes, x: Option<u32>) {
+    match x {
+        .Some(v) => o.push_u64(v.to_u64()),
+        .None => o.push_str("-"),
+    }
+}
+
+fn o64(mut o: std.bytes.Bytes, x: Option<u64>) {
+    match x {
+        .Some(v) => o.push_u64(v),
+        .None => o.push_str("-"),
+    }
+}
+
+@overflow(wrap)
+fn mixsum(xs: [u64]) -> u64 {
+    let s: u64 = 0
+    let i: u64 = 0
+    for x in xs {
+        i = i + 1
+        s = s + (x + 1) * i
+    }
+    s
+}
+
+fn gv(x: Option<view u64>) -> u64 {
+    if x is .Some(v) { return v.to_owned() }
+    999
+}
+
+fn nid(x: u64) -> graph.NodeId { graph.NodeId.from_u32(x.to_u32()) }
+
+fn ns(mut o: std.bytes.Bytes, xs: [graph.NodeId]) {
+    for x in xs {
+        o.push_u64(x.index())
+        o.push_byte(',')
+    }
+}
+
+fn comps(mut o: std.bytes.Bytes, c: graph.Components) {
+    for v in c.to_vecs() {
+        ns(mut o, v)
+        o.push_byte('/')
+    }
+}
+
+fn path(mut o: std.bytes.Bytes, r: Result<Option<graph.PathU64>, graph.Error>) {
+    match r {
+        .Ok(p) => match p {
+            .Some(x) => {
+                o.push_u64(x.cost)
+                o.push_byte(':')
+                ns(mut o, x.nodes)
+            },
+            .None => o.push_str("none"),
+        },
+        .Err(e) => o.push_str("ERR"),
+    }
+}
+
+fn dists(mut o: std.bytes.Bytes, r: Result<graph.ShortestPathsU64, graph.Error>, n: u64) {
+    match r {
+        .Ok(p) => {
+            for i in 0..n {
+                o64(mut o, p.distance(nid(i)))
+                o.push_byte(';')
+                if p.path_to(nid(i)) is .Some(w) { ns(mut o, w) }
+                o.push_byte('/')
+            }
+        },
+        .Err(e) => o.push_str("ERR"),
+    }
+}
+
+fn idists(mut o: std.bytes.Bytes, r: Result<graph.ShortestPathsI64, graph.Error>, n: u64) {
+    match r {
+        .Ok(p) => {
+            for i in 0..n {
+                match p.distance(nid(i)) {
+                    .Some(v) => o.push_i64(v),
+                    .None => o.push_str("-"),
+                }
+                o.push_byte(';')
+                if p.path_to(nid(i)) is .Some(w) { ns(mut o, w) }
+                o.push_byte('/')
+            }
+        },
+        .Err(e) => match e {
+            .NegativeCycle { .. } => o.push_str("NEG"),
+            _ => o.push_str("ERR"),
+        },
+    }
+}
+
+fn build_d(t: Vec<str>, n: u64) -> graph.DiGraph<u64, u64> fails { graph.Error } {
+    let g: graph.DiGraph<u64, u64> = graph.DiGraph.new()
+    for i in 0..n { let _ = g.add_node(i)? }
+    for i in 5..t.len() {
+        let e = t[i].split(",")
+        if e[0] == "x" {
+            let _ = g.remove_edge(graph.EdgeId.from_u32(num(e[1]).to_u32()))?
+        } else if e[0] == "n" {
+            let _ = g.remove_node(nid(num(e[1])))?
+        } else if e[0] == "r" {
+            g.reverse()
+        } else {
+            let _ = g.add_edge(nid(num(e[0])), nid(num(e[1])), num(e[2]))?
+        }
+    }
+    g
+}
+
+fn build_u(t: Vec<str>, n: u64) -> graph.UnGraph<u64, u64> fails { graph.Error } {
+    let g: graph.UnGraph<u64, u64> = graph.UnGraph.new()
+    for i in 0..n { let _ = g.add_node(i)? }
+    for i in 5..t.len() {
+        let e = t[i].split(",")
+        if e[0] == "x" {
+            let _ = g.remove_edge(graph.EdgeId.from_u32(num(e[1]).to_u32()))?
+        } else if e[0] == "n" {
+            let _ = g.remove_node(nid(num(e[1])))?
+        } else if e[0] == "r" {
+        } else {
+            let _ = g.add_edge(nid(num(e[0])), nid(num(e[1])), num(e[2]))?
+        }
+    }
+    g
+}
+
+fn bfst(mut o: std.bytes.Bytes, r: Result<graph.BfsTree, graph.Error>, n: u64) {
+    match r {
+        .Ok(t) => {
+            for i in 0..n {
+                o64(mut o, t.distance(nid(i)))
+                o.push_byte(',')
+            }
+        },
+        .Err(_) => o.push_str("ERR"),
+    }
+}
+
+fn list(mut o: std.bytes.Bytes, r: Result<Vec<graph.NodeId>, graph.Error>) {
+    match r {
+        .Ok(v) => ns(mut o, v),
+        .Err(e) => match e {
+            .Cycle { node } => {
+                o.push_str("CYC")
+                o.push_u64(node.index())
+            },
+            _ => o.push_str("ERR"),
+        },
+    }
+}
+
+fn sep(mut o: std.bytes.Bytes) { o.push_byte(' ') }
+
+fn sx(x: u64) -> i64 { if x >= 1000000 { x.to_i64() - 2000000 } else { x.to_i64() } }
+
+// line: kind n start goal hdiv edges..
+fn go(s: [u8], mut o: std.bytes.Bytes) {
+    let text = (std.text.from_utf8_slice(s) catch { _ => "" })
+    for ln in text.lines() {
+        let t = ln.split(" ")
+        let n0 = num(t[1])
+        let a = nid(num(t[2]))
+        let b = nid(num(t[3]))
+        if t[0] == "d" || t[0] == "i" {
+            match (try build_d(t, n0)) {
+                .Ok(g) => {
+                    let n = g.node_count()
+                    // edges
+                    for i in 0..g.edge_count() {
+                        if g.edge_endpoints(graph.EdgeId.from_u32(i.to_u32())) is .Some(p) {
+                            let x = gv(g.node_weight(p.0))
+                            let y = gv(g.node_weight(p.1))
+                            let w = gv(g.edge_weight(graph.EdgeId.from_u32(i.to_u32())))
+                            o.push_str("$x,$y,$w/")
+                        }
+                    }
+                    sep(mut o)
+                    for i in 0..n {
+                        let od = (g.out_degree(nid(i)) catch { _ => 999 })
+                        let id = (g.in_degree(nid(i)) catch { _ => 999 })
+                        o.push_str("$od,$id,${gv(g.node_weight(nid(i)))}/")
+                    }
+                    sep(mut o)
+                    let c = g.to_csr()
+                    if t[0] == "i" {
+                        let gi: graph.DiGraph<u64, i64> = graph.DiGraph.new()
+                        for i in 0..n { let _ = gi.add_node(i) catch { _ => a } }
+                        for i in 0..g.edge_count() {
+                            let ei = graph.EdgeId.from_u32(i.to_u32())
+                            if g.edge_endpoints(ei) is .Some(p) {
+                                let _ = gi.add_edge(p.0, p.1, sx(gv(g.edge_weight(ei)))) catch { _ => ei }
+                            }
+                        }
+                        idists(mut o, try gi.bellman_ford_i64(a), n)
+                        sep(mut o)
+                        idists(mut o, try gi.to_csr().bellman_ford_i64(a), n)
+                    } else {
+                        dists(mut o, try g.dijkstra_u64(a), n)
+                        sep(mut o)
+                        dists(mut o, try c.dijkstra_u64(a), n)
+                        sep(mut o)
+                        path(mut o, try g.dijkstra_u64_to(a, b))
+                        sep(mut o)
+                        path(mut o, try c.dijkstra_u64_to(a, b))
+                        sep(mut o)
+                        path(mut o, try g.bidirectional_dijkstra_u64(a, b))
+                        sep(mut o)
+                        let hd = t[4].split(",")
+                        path(mut o, try g.astar_u64(a, b, |v: graph.NodeId| num(hd[v.index()])))
+                        sep(mut o)
+                        path(mut o, try c.astar_u64(a, b, |v: graph.NodeId| num(hd[v.index()])))
+                        sep(mut o)
+                        list(mut o, try g.bfs(a))
+                        sep(mut o)
+                        bfst(mut o, try c.bfs_tree(a), n)
+                        sep(mut o)
+                        list(mut o, try g.dfs_preorder(a))
+                        sep(mut o)
+                        list(mut o, try g.dfs_postorder(a))
+                        sep(mut o)
+                        list(mut o, try c.dfs_preorder(a))
+                        sep(mut o)
+                        list(mut o, try c.dfs_postorder(a))
+                        sep(mut o)
+                        list(mut o, try g.toposort())
+                        sep(mut o)
+                        list(mut o, try c.toposort())
+                        sep(mut o)
+                        comps(mut o, g.tarjan_scc())
+                        sep(mut o)
+                        comps(mut o, c.tarjan_scc())
+                        sep(mut o)
+                        comps(mut o, g.connected_components())
+                        sep(mut o)
+                        comps(mut o, c.connected_components())
+                        sep(mut o)
+                        put_b(mut o, (g.has_path(a, b) catch { _ => false }))
+                        put_b(mut o, g.contains_edge(a, b))
+                        put_b(mut o, g.is_acyclic())
+                    }
+                },
+                .Err(_) => o.push_str("BERR"),
+            }
+        } else {
+            match (try build_u(t, n0)) {
+                .Ok(g) => {
+                    let n = g.node_count()
+                    for i in 0..g.edge_count() {
+                        if g.edge_endpoints(graph.EdgeId.from_u32(i.to_u32())) is .Some(p) {
+                            let x = gv(g.node_weight(p.0))
+                            let y = gv(g.node_weight(p.1))
+                            let w = gv(g.edge_weight(graph.EdgeId.from_u32(i.to_u32())))
+                            o.push_str("$x,$y,$w/")
+                        }
+                    }
+                    sep(mut o)
+                    for i in 0..n {
+                        let od = (g.degree(nid(i)) catch { _ => 999 })
+                        o.push_str("$od,${gv(g.node_weight(nid(i)))}/")
+                    }
+                    sep(mut o)
+                    let c = g.to_csr()
+                    dists(mut o, try g.dijkstra_u64(a), n)
+                    sep(mut o)
+                    dists(mut o, try c.dijkstra_u64(a), n)
+                    sep(mut o)
+                    path(mut o, try g.dijkstra_u64_to(a, b))
+                    sep(mut o)
+                    path(mut o, try c.dijkstra_u64_to(a, b))
+                    sep(mut o)
+                    path(mut o, try g.bidirectional_dijkstra_u64(a, b))
+                    sep(mut o)
+                    path(mut o, try c.bidirectional_dijkstra_u64(a, b))
+                    sep(mut o)
+                    let hd = t[4].split(",")
+                    path(mut o, try g.astar_u64(a, b, |v: graph.NodeId| num(hd[v.index()])))
+                    sep(mut o)
+                    path(mut o, try c.astar_u64(a, b, |v: graph.NodeId| num(hd[v.index()])))
+                    sep(mut o)
+                    list(mut o, try g.bfs(a))
+                    sep(mut o)
+                    bfst(mut o, try c.bfs_tree(a), n)
+                    sep(mut o)
+                    list(mut o, try g.dfs_preorder(a))
+                    sep(mut o)
+                    list(mut o, try c.dfs_postorder(a))
+                    sep(mut o)
+                    comps(mut o, g.connected_components())
+                    sep(mut o)
+                    comps(mut o, c.connected_components())
+                    sep(mut o)
+                    put_b(mut o, g.is_cyclic())
+                    put_b(mut o, c.is_cyclic())
+                },
+                .Err(_) => o.push_str("BERR"),
+            }
+        }
+        o.push_byte('\n')
+    }
+}
+
+pub fn main() -> u8 needs { std.os.Libc } fails { std.os.Errno } {
+    std.os.filter { s, mut o => go(s, mut o) }?
+    0
+}
