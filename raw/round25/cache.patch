@@ -1,0 +1,104 @@
+--- a/pkg/cache/lru.blood
++++ b/pkg/cache/lru.blood
+@@ -324,6 +324,16 @@
+     .Some(s[si].val.clone())
+ }
+
++/// Insert after a miss, using the hash from the lookup.
++@inline
++priv fn lru_insert_absent<K, V>(mut c: Lru<K, V>, m32: u32, move k: K, move v: V) {
++    if c.slots.len() >= c.max_entries.to_u64() {
++        lru_evict_and_replace<K, V>(mut c, m32, move k, move v)
++    } else {
++        lru_put_grow<K, V>(mut c, m32, move k, move v)
++    }
++}
++
+ /// Pre-hashed insert used by [[Lru.put]].
+ @inline
+ @overflow(wrap)
+@@ -336,11 +346,7 @@
+         c.updates = c.updates + 1u64
+         return .Some(move prev)
+     }
+-    if c.slots.len() >= c.max_entries.to_u64() {
+-        lru_evict_and_replace<K, V>(mut c, m32.to_u32(), move k, move v)
+-        return .None
+-    }
+-    lru_put_grow<K, V>(mut c, m32.to_u32(), move k, move v)
++    lru_insert_absent<K, V>(mut c, m32.to_u32(), move k, move v)
+     .None
+ }
+
+@@ -356,12 +362,7 @@
+         c.updates = c.updates + 1u64
+         return .Some(move prev)
+     }
+-    let owned: str = key.to_owned()
+-    if c.slots.len() >= c.max_entries.to_u64() {
+-        lru_evict_and_replace<str, V>(mut c, m32.to_u32(), move owned, move v)
+-        return .None
+-    }
+-    lru_put_grow<str, V>(mut c, m32.to_u32(), move owned, move v)
++    lru_insert_absent<str, V>(mut c, m32.to_u32(), key.to_owned(), move v)
+     .None
+ }
+
+@@ -563,17 +564,19 @@
+ /// Looks up `k`, promoting and returning it on hit; on miss, invokes `make()`, inserts the
+ /// resulting value at MRU (evicting if full), and returns a clone. If `make` fails, `c` is
+ /// left unchanged (only `misses` increments).
++@overflow(wrap)
+ pub fn Lru.get_or_insert_with<K: Eq + Hash, V: Clone>(
+     mut c: Lru<K, V>,
+     move k: K,
+     make: || -> V fails E,
+ ) -> V fails E {
+-    match c.get(k) {
++    let m32 = mix_hash(std.Hash.hash(k)).to_u32()
++    match lru_get_hashed<K, V>(mut c, k, m32.to_u64()) {
+         .Some(v) => move v,
+         .None => {
+             let created: V = make()?
+             let out: V = created.clone()
+-            let _ = c.put(move k, move created)
++            lru_insert_absent<K, V>(mut c, m32, move k, move created)
+             move out
+         },
+     }
+--- a/pkg/cache/lru_tests.blood
++++ b/pkg/cache/lru_tests.blood
+@@ -432,4 +432,31 @@
+     )
+     assert final_len <= 32u64 && final_len > 0u64
+     std.sync.Shared.release_mutex<Lru<u64, u64>>(move sh)
+-}
+\ No newline at end of file
++}
++test "get_or_insert_with promotes hits and evicts the LRU on colliding misses" {
++    let c = must_lru<CollideKey, u64>(2u64)
++    let calls = 0u64
++    for id in [1u64, 2u64, 1u64, 3u64] {
++        let value = c.get_or_insert_with(CollideKey { id }, || -> u64 {
++            calls += 1u64
++            id * 10u64
++        })
++        assert value == id * 10u64
++    }
++    assert calls == 3u64
++    assert c.keys_mru() == [CollideKey { id: 3 }, CollideKey { id: 1 }]
++    let stats = c.stats()
++    assert stats.hits == 1u64 && stats.misses == 3u64
++    assert stats.inserts == 3u64 && stats.updates == 0u64 && stats.evicted_capacity == 1u64
++}
++
++priv fn fail_load() -> u64 fails { NotFound } { fail NotFound {} }
++
++test "failed LRU loader counts a miss without evicting a full cache" {
++    let c = must_lru<u64, u64>(1u64)
++    let _ = c.put(1u64, 10u64)
++    assert (try c.get_or_insert_with(2u64, fail_load)).is_err()
++    assert c.peek(1u64) == .Some(10u64) && !c.contains(2u64)
++    let stats = c.stats()
++    assert stats.misses == 1u64 && stats.inserts == 1u64 && stats.evicted_capacity == 0u64
++}

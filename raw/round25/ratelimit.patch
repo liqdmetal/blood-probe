@@ -1,0 +1,103 @@
+--- a/pkg/ratelimit/keyed.blood
++++ b/pkg/ratelimit/keyed.blood
+@@ -112,14 +112,14 @@
+     if lim.params.rate.is_unlimited() {
+         return true
+     }
++    if lim.params.burst == 0 {
++        return false
++    }
+     if lim.entries.index_of_opt(key) is .Some(idx) {
+         let p: RateParams = lim.params
+         let vals: [BucketState] = lim.entries.values_view_mut()
+         return bucket_allow_one(p, mut vals[idx], now_ns)
+     }
+-    if lim.params.burst == 0 {
+-        return false
+-    }
+     keyed_ensure_room<K>(mut lim, now_ns)?
+     let st: BucketState = bucket_state_new()
+     let ok: bool = bucket_allow_one(lim.params, mut st, now_ns)
+@@ -160,6 +160,9 @@
+     if weight == 0 || lim.params.rate.is_unlimited() {
+         return .Allowed
+     }
++    if weight > lim.params.burst {
++        return .ExceedsBurst
++    }
+     if lim.entries.index_of_opt(key) is .Some(idx) {
+         let p: RateParams = lim.params
+         let vals: [BucketState] = lim.entries.values_view_mut()
+@@ -170,9 +173,6 @@
+         }
+         return dec
+     }
+-    if weight > lim.params.burst {
+-        return .ExceedsBurst
+-    }
+     keyed_ensure_room<K>(mut lim, now_ns)?
+     let st: BucketState = bucket_state_new()
+     let dec: Decision = bucket_check_n(lim.params, mut st, now_ns, weight)
+@@ -215,6 +215,9 @@
+             zero_rate: false,
+         })
+     }
++    if weight > lim.params.burst {
++        return .ExceedsBurst
++    }
+     if lim.entries.index_of_opt(key) is .Some(idx) {
+         let p: RateParams = lim.params
+         let vals: [BucketState] = lim.entries.values_view_mut()
+@@ -225,9 +228,6 @@
+         }
+         return dec
+     }
+-    if weight > lim.params.burst {
+-        return .ExceedsBurst
+-    }
+     keyed_ensure_room<K>(mut lim, now_ns)?
+     let st: BucketState = bucket_state_new()
+     let dec: ReserveDecision = bucket_reserve_n(lim.params, mut st, now_ns, weight, max_wait_ns)
+--- a/pkg/ratelimit/keyed_tests.blood
++++ b/pkg/ratelimit/keyed_tests.blood
+@@ -506,4 +506,38 @@
+     assert lim.len() == 0
+     assert (lim.allow_u64(11, 0)?)
+     assert lim.len() == 1
+-}
+\ No newline at end of file
++}
++@derive(Eq, Copy)
++priv struct ProbeKey { priv id: u64, priv skip_hash: bool }
++
++impl Hash for ProbeKey {
++    fn hash(k: Self) -> u64 {
++        assert !k.skip_hash
++        k.id
++    }
++}
++
++test "over-burst checks and reservations skip hashing even with a full key map" {
++    let lim = must_keyed<ProbeKey>(KeyedConfig { rate: keyed_must_every(100), burst: 2, max_keys: 1 })
++    let existing = ProbeKey { id: 1, skip_hash: false }
++    let rejected = ProbeKey { id: 2, skip_hash: true }
++    assert lim.allow(existing, 0)?
++    assert lim.check_n(rejected, 1, 3)? is .ExceedsBurst
++    assert lim.reserve_n(rejected, 1, 3, std.u64.MAX)? is .ExceedsBurst
++    assert !lim.allow_n(rejected, 1, std.u64.MAX)?
++    assert lim.len() == 1u64 && lim.allow(existing, 1)?
++    assert !lim.allow(existing, 1)?
++    let unlimited = must_keyed<ProbeKey>(KeyedConfig { rate: Rate.unlimited(), burst: 0 })
++    assert unlimited.allow(rejected, 0)?
++    assert unlimited.check_n(rejected, 0, 3)? is .Allowed
++    assert unlimited.reserve_n(rejected, 0, 3, 0)?.is_reserved()
++}
++
++test "a finite zero burst skips hashing but zero weight remains free" {
++    let lim = KeyedLimiter.with_capacity<ProbeKey>(KeyedConfig { rate: Rate.zero(), burst: 0 }, 8u64)?
++    let key = ProbeKey { id: 7, skip_hash: true }
++    assert !lim.allow(key, 0)?
++    assert lim.check_n(key, 0, 0)? is .Allowed
++    assert lim.reserve_n(key, 0, 0, 0)?.is_reserved()
++    assert lim.is_empty()
++}
