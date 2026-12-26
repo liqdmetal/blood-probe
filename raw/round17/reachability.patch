@@ -1,0 +1,57 @@
+--- a/pkg/graph/traversal.blood
++++ b/pkg/graph/traversal.blood
+@@ -425,12 +425,25 @@
+     if from.raw == to.raw {
+         return true
+     }
++    // A single outgoing edge is mandatory on any path to a different node.
++    // Limit speculative work on cycles. At a branch or the limit, every
++    // remaining path must pass through root, so BFS can start there.
++    let root = s
++    for _ in 0u64..8u64 {
++        let first = g.first_edge(root)
++        if g.edge_done(root, first) { return false }
++        let next = g.edge_target(first)
++        if next == to.raw { return true }
++        if !g.edge_done(root, g.next_edge(first)) { break }
++        root = next.to_u64()
++        if root == s { return false }
++    }
+     let words: u64 = bitset_words(n)
+     let seen_vec: Vec<u64> = Vec.filled<u64>(words, 0u64)
+     let seen: [u64] = seen_vec.slice_mut(0u64, words)
+     let queue: Vec<u32> = Vec.with_capacity<u32>(64u64)
+-    let _ = bit_test_and_set(mut seen, s)
+-    queue.push(from.raw)
++    let _ = bit_test_and_set(mut seen, root)
++    queue.push(root.to_u32())
+     let head: u64 = 0u64
+     while head < queue.len() {
+         let u: u64 = queue[head].to_u64()
+--- a/pkg/graph/graph_tests.blood
++++ b/pkg/graph/graph_tests.blood
+@@ -3711,3 +3711,24 @@
+         assert_toposort_and_scc_match("directed csr $trial", try directed_csr.toposort(), directed_csr.tarjan_scc(), node_count, edges_view, strict.view_of(), mutual.view_of(), want_scc_count)?
+     }
+ }
++
++test "reachability follows forced edges through cycles and into branches" {
++    let g: DiGraph<u64, u64> = DiGraph.new()
++    for i in 0u64..70u64 { let _ = g.add_node(i)? }
++    for i in 0u64..64u64 { let _ = g.add_edge(nid(i), nid(i + 1u64), 1u64)? }
++    let _ = g.add_edge(nid(64), nid(15), 1u64)?
++    let _ = g.add_edge(nid(69), nid(69), 1u64)?
++    let cycle = g.to_csr()
++    assert cycle.has_path(nid(0), nid(64))?
++    assert !cycle.has_path(nid(0), nid(65))?
++    assert !g.has_path(nid(69), nid(0))?
++    assert !g.has_path(nid(0), nid(65))?
++    let _ = g.add_edge(nid(49), nid(65), 1u64)?
++    let _ = g.add_edge(nid(65), nid(66), 1u64)?
++    let csr = g.to_csr()
++    for i in 0u64..70u64 {
++        let expected = i <= 66u64
++        assert g.has_path(nid(0), nid(i))? == expected
++        assert csr.has_path(nid(0), nid(i))? == expected
++    }
++}

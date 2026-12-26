@@ -1,0 +1,44 @@
+namespace querybench
+
+priv fn reach(mode: str) -> u8 fails { graph.Error } {
+    let g: graph.DiGraph<u64, u64> = graph.DiGraph.new()
+    for i in 0u64..16384u64 { let _ = g.add_node(i)? }
+    for i in 0u64..4096u64 {
+        let _ = g.add_edge(graph.NodeId.new(i)?, graph.NodeId.new(i + 1u64)?, i)?
+    }
+    if mode == "branch" {
+        for i in 0u64..4096u64 {
+            let _ = g.add_edge(graph.NodeId.new(i)?, graph.NodeId.new(i + 2u64)?, i)?
+        }
+    }
+    let cycle = mode == "cycle"
+    if cycle { let _ = g.add_edge(graph.NodeId.new(4096u64)?, graph.NodeId.new(0u64)?, 1u64)? }
+    let deep = mode == "deep" || mode == "branch" || cycle
+    let start = if mode == "sink" { 4096u64 } else { 0u64 }
+    let hops = if deep { 4096u64 } else if mode == "near" { 4u64 } else { 1u64 }
+    let n = if deep { 1200u64 } else { 400000u64 }
+    for i in 0u64..n {
+        let x = start + i % 128u64
+        let y = if cycle { 5000u64 } else if deep { hops } else { x + hops }
+        let found = g.has_path(graph.NodeId.new(x)?, graph.NodeId.new(y)?)?
+        if found != (start == 0u64 && !cycle) { return 1u8 }
+    }
+    0u8
+}
+
+pub fn main() -> u8 needs { std.sys.Env } {
+    let args = std.os.args()
+    if args.len() != 1u64 { return 3u8 }
+    let mode = args[0u64]
+    if mode == "names" || mode == "miss" {
+        let misses: [str; 8] = ["lightbluee", "unknown", "000", "DARK", "redd", "greyish", "rebeccapurpl", "violets"]
+        let hits = 0u64
+        for i in 0u64..2000000u64 {
+            let s = if mode == "names" { color.NAMED_NAMES[i % 148u64] } else { misses[i % 8u64] }
+            if color.lookup_named(s) is .Some(_) { hits += 1u64 }
+        }
+        if mode == "names" { return if hits == 2000000u64 { 0u8 } else { 1u8 } }
+        return if hits == 0u64 { 0u8 } else { 1u8 }
+    }
+    reach(mode) catch { _ => 2u8 }
+}

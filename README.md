@@ -1,5 +1,8 @@
 # blood-probe
 
+[Round 17](raw/round17/README.md) covers graph weight updates, short-path
+reachability and CSS color name lookup.
+
 [Round 16](raw/round16/README.md) covers Arrow validity masks and Roaring64
 intersections, with separate patches and a shared benchmark.
 

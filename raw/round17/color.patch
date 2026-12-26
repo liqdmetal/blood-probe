@@ -1,0 +1,68 @@
+--- a/pkg/color/parse.blood
++++ b/pkg/color/parse.blood
+@@ -326,20 +326,28 @@
+     .Some((r << 24) | (g << 16) | (b << 8) | std.f64.round(al * 255.0).to_u32())
+ }
+
++// Start of each initial letter in NAMED_NAMES, plus the end sentinel.
++priv const NAME_START: [u8; 27] = [
++    0, 5, 13, 21, 45, 45, 49, 57, 59, 62, 62, 63, 85, 100,
++    102, 108, 119, 119, 123, 137, 142, 142, 143, 146, 146, 148, 148,
++]
++
+ /// Look up one of the 148 standard SVG 1.1 / CSS Color 4 named colors (ASCII case-insensitive,
+ /// excluding `transparent`) and return packed opaque `0xRRGGBBFF`. Does not trim whitespace.
+ pub fn lookup_named(bytes: [u8]) -> Option<u32> {
+-    let lo: u64 = 0
+-    let hi: u64 = NAMED_NAMES.len()
+-    while lo < hi {
+-        let mid = lo + ((hi - lo) >> 1)
+-        let cmp = cmp_ascii_lower(bytes, NAMED_NAMES[mid])
+-        if cmp == 0 {
+-            return .Some((NAMED_RGB[mid] << 8) | 0xFF)
+-        } else if cmp < 0 {
+-            hi = mid
+-        } else {
+-            lo = mid + 1
++    if bytes.len < 3u64 || bytes.len > 20u64 { return .None }
++    let first = bytes[0] | 32u8
++    if first < 'a' || first > 'z' { return .None }
++    let ix = (first - 'a').to_u64()
++    let lo = NAME_START[ix].to_u64()
++    let hi = NAME_START[ix + 1u64].to_u64()
++    let last = bytes.len - 1u64
++    let tail = bytes[last] | 32u8
++    for i in lo..hi {
++        let name = NAMED_NAMES[i]
++        if name.len() != bytes.len || name.byte(last) != tail { continue }
++        if cmp_ascii_lower(bytes, name) == 0 {
++            return .Some((NAMED_RGB[i] << 8) | 0xFF)
+         }
+     }
+     .None
+--- a/pkg/color/parse_tests.blood
++++ b/pkg/color/parse_tests.blood
+@@ -130,3 +130,23 @@
+     assert parse_rgb(b"rgb(1.2.3.4)") is .None
+     assert parse_rgb(b"rgb(100% 50%, 0%)") == .Some(0xFF8000FFu32)
+ }
++
++test "named color ranges cover every spelling and reject near misses" {
++    for i in 0u64..NAMED_NAMES.len() {
++        let name = NAMED_NAMES[i]
++        let initial = (name.byte(0) - 'a').to_u64()
++        assert NAME_START[initial].to_u64() <= i
++        assert i < NAME_START[initial + 1u64].to_u64()
++        let bytes = std.bytes.Bytes.new()
++        for k in 0u64..name.len() {
++            let c = name.byte(k)
++            bytes.push_byte(if k % 2u64 == 0u64 { c - 32u8 } else { c })
++        }
++        assert lookup_named(bytes.view_of()) == .Some((NAMED_RGB[i] << 8) | 0xFF)
++        bytes.set(1u64, 0xffu8)
++        assert lookup_named(bytes.view_of()) == .None
++    }
++    assert lookup_named("") == .None
++    assert lookup_named(" red") == .None
++    assert lookup_named("red ") == .None
++}

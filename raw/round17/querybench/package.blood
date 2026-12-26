@@ -1,0 +1,7 @@
+Package {
+    name: "querybench"
+    src: "."
+    entry: "querybench.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "color" }, Dep { name: "graph" }]
+}
