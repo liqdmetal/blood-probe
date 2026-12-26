@@ -7,7 +7,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/pkg"
 cp "$probe/round18/workspace.blood" "$work/"
-packages=(sketch arrow bitmap graph color semver toml metrics fuzzy)
+packages=(sketch arrow bitmap graph color semver toml metrics fuzzy timeline motion)
 for p in "${packages[@]}" lz4; do
     cp -R "$src/pkg/$p" "$work/pkg/"
 done
@@ -16,11 +16,14 @@ export BLOOD_NO_VERDICT_CACHE=1
 blood --version
 for file in round14/kll round15/quantiles round16/arrow round16/bitmap \
             round17/weights round17/reachability round17/color round18/semver \
-            round19/toml round20/metrics round20/fuzzy; do
+            round19/toml round20/metrics round20/fuzzy round21/timeline round21/motion; do
     patch --batch --forward --fuzz=0 -p1 < "$probe/$file.patch"
 done
 python3 "$probe/round18/oracle.py" > pkg/semver/oracle_tests.blood
 python3 "$probe/round20/oracle.py" "$src/pkg/fuzzy/fuzzy_query.blood" > pkg/fuzzy/oracle_tests.blood
+for p in timeline motion; do
+    cp "$probe/round21/${p}_tests.blood" "pkg/$p/oracle_tests.blood"
+done
 for p in "${packages[@]}"; do
     echo "Checking pkg/$p"
     blood test "pkg/$p"

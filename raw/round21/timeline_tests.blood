@@ -1,0 +1,14 @@
+namespace timeline
+
+test "exact early frame inverses across binary time scales" {
+    let span = 2u64
+    for _ in 0u64..62u64 {
+        let c = EditClock.capture(Fps(60u32), Fps(60u32), 0)?
+        c.play(span)?
+        assert c.when(1) == 1.0
+        let end = span.to_f64()
+        let r = TimeRamp.compile([time_pin(0.0, 0.0, 1.0), time_pin(end, end, 1.0)])?
+        assert (r.first_crossing(1.0) ?? -1.0) == 1.0
+        span *= 2u64
+    }
+}
