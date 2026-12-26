@@ -1,0 +1,29 @@
+namespace cache
+
+// One heap allocation per hash invocation, outside the preallocated LRU.
+@derive(Eq, Copy)
+priv struct CountedKey { priv id: u64 }
+
+impl Hash for CountedKey {
+    fn hash(k: Self) -> u64 {
+        let scratch: Vec<u64> = Vec.with_capacity(8u64)
+        scratch.push(k.id)
+        scratch[0]
+    }
+}
+
+test "preallocated get_or_insert_with hashes once per miss and hit" {
+    let c = must_lru_prealloc<CountedKey, u64>(2u64)
+    for id in [1u64, 2u64, 1u64, 3u64] {
+        let key = CountedKey { id }
+        let start = std.perf.heap_allocs()
+        assert std.Hash.hash(key) == id
+        let cost = std.perf.heap_allocs() - start
+        assert cost == 1u64
+        let before = std.perf.heap_allocs()
+        let result = c.get_or_insert_with(key, || -> u64 { id })
+        let used = std.perf.heap_allocs() - before
+        assert result == id
+        assert used == cost
+    }
+}

@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# Usage: bash raw/check-packages.sh /path/to/blood-source
+# Usage: bash raw/check-packages.sh /path/to/blood-source [--integrated]
 set -euo pipefail
+case "${2:-}" in
+    ""|--integrated) ;;
+    *) echo "Expected --integrated or no second argument" >&2; exit 2 ;;
+esac
 probe=$(cd "$(dirname "$0")" && pwd)
 src=$(cd "${1:?provide a Blood source directory}" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/pkg"
 cp "$probe/round18/workspace.blood" "$work/"
-packages=(sketch arrow bitmap graph color semver toml metrics fuzzy timeline motion math blas decimal rational log config)
-for p in "${packages[@]}" lz4; do
+packages=(sketch arrow bitmap graph color semver toml metrics fuzzy timeline motion math blas decimal rational log config cache ratelimit)
+for p in "${packages[@]}" lz4 verify; do
     case "$p" in
         math|blas)
             # These packages have separate nested packages with their own dependencies.
@@ -41,7 +45,8 @@ for file in round14/kll round15/quantiles round16/arrow round16/bitmap \
             round17/weights round17/reachability round17/color round18/semver \
             round19/toml round20/metrics round20/fuzzy round21/timeline round21/motion \
             round22/math round22/blas round23/decimal round23/rational \
-            round24/log round24/config; do
+            round24/log round24/config round25/cache round25/ratelimit; do
+    if [[ ${2:-} == --integrated ]]; then break; fi
     if [[ $file == round17/weights ]] && patch --dry-run --force --reverse --fuzz=0 -p1 < "$probe/$file.patch" >/dev/null; then
         echo "Graph weight patch already present"
         continue
@@ -49,7 +54,14 @@ for file in round14/kll round15/quantiles round16/arrow round16/bitmap \
     patch --batch --forward --fuzz=0 -p1 < "$probe/$file.patch"
 done
 python3 "$probe/round18/oracle.py" > pkg/semver/oracle_tests.blood
-python3 "$probe/round20/oracle.py" "$src/pkg/fuzzy/fuzzy_query.blood" > pkg/fuzzy/oracle_tests.blood
+if [[ ${2:-} == --integrated ]]; then
+    cp pkg/fuzzy/fuzzy_query.blood fuzzy_original.blood
+    patch --force --reverse --fuzz=0 fuzzy_original.blood < <(sed '/^--- a\/pkg\/fuzzy\/fuzzy_tests.blood/,$d' "$probe/round20/fuzzy.patch")
+    python3 "$probe/round20/oracle.py" fuzzy_original.blood > pkg/fuzzy/oracle_tests.blood
+else
+    python3 "$probe/round20/oracle.py" "$src/pkg/fuzzy/fuzzy_query.blood" > pkg/fuzzy/oracle_tests.blood
+fi
+cp "$probe/round25/hash_tests.blood" pkg/cache/hash_tests.blood
 python3 "$probe/round22/oracle.py" > pkg/blas/oracle_tests.blood
 cp "$probe/round22/math_tests.blood" pkg/math/oracle_tests.blood
 for p in decimal rational; do
