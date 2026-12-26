@@ -1,8 +1,9 @@
 # blood-probe
 
+[Round 19](raw/round19/README.md) covers TOML path parsing.
 [Round 18](raw/round18/README.md) covers SemVer prerelease comparison.
 Run `bash raw/check-packages.sh /path/to/blood-source` with Blood, Python 3
-and GNU patch installed to replay rounds 14–18 in a temporary workspace.
+and GNU patch installed to replay rounds 14–19 in a temporary workspace.
 The source directory is read only. Start with unpatched sources. A patch
 failure on another revision may indicate upstream drift or an integrated fix.
 

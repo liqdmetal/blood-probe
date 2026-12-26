@@ -1,0 +1,7 @@
+Package {
+    name: "pathbench"
+    src: "."
+    entry: "pathbench.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "toml" }]
+}

@@ -1,0 +1,32 @@
+namespace pathbench
+
+priv fn run(mode: str) -> u8 fails { toml.Error } {
+    let path = if mode == "single" { "version" }
+        else if mode == "short" { "app.db.host.port" }
+        else if mode == "boundary" { "abcdefghijklmnop" }
+        else if mode == "longer" { "abcdefghijklmnopq" }
+        else if mode == "dotted" { "profiles.default.server.port" }
+        else if mode == "quoted" { "profiles.'qa.us'.server.port" }
+        else if mode == "index" { "profiles[2].server.port" }
+        else { " profiles . qa . server . port " }
+    if mode == "typed" {
+        for _ in 0u64..400000u64 {
+            let segs = toml.parse_segments("profiles[2].server.port")?
+            if segs.len() != 4u64 || !(segs[1] is .Index(n) && n == 2i64) { return 1u8 }
+        }
+        return 0u8
+    }
+    for _ in 0u64..400000u64 {
+        let keys = toml.parse_path(path)?
+        if mode == "single" || mode == "boundary" || mode == "longer" {
+            if keys.len() != 1u64 || keys[0] != path { return 1u8 }
+        } else if keys.len() != 4u64 || keys[3] != "port" { return 1u8 }
+    }
+    0u8
+}
+
+pub fn main() -> u8 needs { std.sys.Env } {
+    let args = std.os.args()
+    if args.len() != 1u64 { return 3u8 }
+    run(args[0u64]) catch { _ => 2u8 }
+}

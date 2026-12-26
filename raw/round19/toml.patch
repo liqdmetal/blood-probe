@@ -1,0 +1,53 @@
+--- a/pkg/toml/value.blood
++++ b/pkg/toml/value.blood
+@@ -239,6 +239,8 @@
+ /// non-negative bracket indices (`arr[0]`). Array indices are interpreted at lookup time, so `01`
+ /// remains a valid table key.
+ pub fn parse_path_with(path: str, spec: Spec) -> Vec<str> fails { Error } {
++    // Bound the extra scan on paths that need the full parser.
++    if path.len <= 16u64 && is_valid_bare_key(path) { return [path.clone()] }
+     let (segs, first_neg) = parse_segments_inner(path, spec)?
+     if first_neg is .Some(at) {
+         fail err_at(path, at, "negative bracket index requires parse_segments")
+--- a/pkg/toml/cst_path_tests.blood
++++ b/pkg/toml/cst_path_tests.blood
+@@ -60,3 +60,39 @@
+     probe_slots.set(next, 1u64)
+     assert find_aot_count_with_tail(counts.view_of(), probe_slots, empty_prefix, "alpha") is .Some(0u64)
+ }
++
++test "path outputs agree on keys, literal numbers and bracket indices" {
++    let path = "root.'qa.us'.01[0][9223372036854775807].+2"
++    let expected: Vec<str> = ["root", "qa.us", "01", "0", "9223372036854775807", "+2"]
++    assert parse_path_with(path, .V1_0)? == expected
++    assert parse_path_with(path, .V1_1)? == expected
++    let typed = parse_segments(path)?
++    assert typed.len() == 6u64
++    assert typed[2] is .Key(s) && s == "01"
++    assert typed[3] is .Index(z) && z == 0i64
++    assert typed[4] is .Index(m) && m == std.i64.MAX
++}
++
++test "negative indices still count toward path depth before string conversion" {
++    let path: str = "a"
++    for _ in 0u64..MAX_DEPTH { path.push("[-1]") }
++    let typed = parse_segments(path)?
++    assert typed.len() == MAX_DEPTH + 1u64
++    path.push("[0]")
++    let err: Error = try {
++        let _ = parse_path(path)?
++        Error { line: 0, col: 0, offset: 0, msg: "" }
++    } catch { e => e }
++    assert err.msg == "path is too deep"
++    assert err.offset == path.len()
++}
++
++test "short bare paths and full parsing agree at the length boundary" {
++    for key in ["0", "a-b_9", "abcdefghijklmnop", "abcdefghijklmnopq"] {
++        let expected: Vec<str> = [key.clone()]
++        assert parse_path_with(key, .V1_0)? == expected
++        assert parse_path_with(key, .V1_1)? == expected
++    }
++    let parts: Vec<str> = ["a", "b.c", "0"]
++    assert parse_path("a.'b.c'[0]")? == parts
++}
