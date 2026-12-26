@@ -1,0 +1,67 @@
+--- a/pkg/fuzzy/fuzzy_query.blood
++++ b/pkg/fuzzy/fuzzy_query.blood
+@@ -158,20 +158,27 @@
+     if tok.start >= tok.end || !std.text.is_char_boundary(query, tok.start) || !std.text.is_char_boundary(query, tok.end) {
+         return .None
+     }
+-    if tok.has_escape {
+-        // hand: clone until std.text.replace accepts view str
+-        let raw: str = query[tok.start..tok.end].clone()
+-        let decoded: str = std.text.replace(raw, "\\ ", " ")
+-        let .Some(s) = classify_term(decoded, 0u64, decoded.len, exact) else {
+-            return .None
+-        }
+-        let text: str = if s.from == 0u64 && s.to == decoded.len { move decoded } else { decoded[s.from..s.to].clone() }
+-        return .Some(Term { kind: s.kind, negate: s.negate, text: text })
++    // Escaped spaces cannot introduce or remove a marker. Strip the markers
++    // first so even a quoted token only needs its final owned text.
++    let .Some(s) = classify_term(query, tok.start, tok.end, exact) else { return .None }
++    if !tok.has_escape {
++        return .Some(Term { kind: s.kind, negate: s.negate, text: query[s.from..s.to].clone() })
+     }
+-    let .Some(s) = classify_term(query, tok.start, tok.end, exact) else {
+-        return .None
++    let text: str = ""
++    text.reserve(s.to - s.from)
++    let start = s.from
++    let i = start
++    while i + 1u64 < s.to {
++        if query.byte(i) == '\\' && query.byte(i + 1u64) == ' ' {
++            text.push(query[start..i])
++            start = i + 1u64
++            i += 2u64
++        } else {
++            i += 1u64
++        }
+     }
+-    .Some(Term { kind: s.kind, negate: s.negate, text: query[s.from..s.to].clone() })
++    text.push(query[start..s.to])
++    .Some(Term { kind: s.kind, negate: s.negate, text: move text })
+ }
+
+ /// Every term in `query`: `^a` is a prefix, `a$` a suffix, `^a$` the whole line, `'a` a
+--- a/pkg/fuzzy/fuzzy_tests.blood
++++ b/pkg/fuzzy/fuzzy_tests.blood
+@@ -3373,3 +3373,22 @@
+     assert hits.len() == 2
+     assert hits[0].start == 0
+ }
++
++test "escaped spaces in a marked subrange need only the owned result" {
++    let query = "pre !'this\\ is\\ a\\ long\\ literal\\ with\\ spaces'$ post"
++    let .Some(tok) = next_query_token(query, 4u64) else { assert false; return }
++    let before = std.perf.heap_allocs()
++    let .Some(term) = parse_query_token(query, tok, .Exact) else { assert false; return }
++    let allocations = std.perf.heap_allocs() - before
++    assert term.negate && term.kind is .Boundary
++    assert term.text == "this is a long literal with spaces"
++    assert allocations <= 1u64
++}
++
++test "escaped spaces stay inside minimal boundary and whole terms" {
++    let terms = parse_terms("'\\ ' ^\\ $ \\\\ \\ ", .Fuzzy)
++    assert terms.len() == 3u64
++    assert terms[0].kind is .Boundary && terms[0].text == " "
++    assert terms[1].kind is .Whole && terms[1].text == " "
++    assert terms[2].text == "\\  "
++}
