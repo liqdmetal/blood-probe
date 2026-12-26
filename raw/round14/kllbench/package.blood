@@ -1,0 +1,7 @@
+Package {
+    name: "kllbench"
+    src: "."
+    entry: "kllbench.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "sketch" }]
+}

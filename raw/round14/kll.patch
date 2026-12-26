@@ -1,0 +1,135 @@
+--- a/pkg/sketch/kll.blood
++++ b/pkg/sketch/kll.blood
+@@ -652,7 +652,8 @@
+         let nl: u64 = s.num_levels.to_u64()
+         for lvl in 0u64..nl {
+             let sz: u32 = s.levels[lvl + 1u64] - s.levels[lvl]
+-            if sz >= s.level_caps[lvl] {
++            // Match add: a single full level is still exact until item k + 1.
++            if sz > s.level_caps[lvl] || (nl > 1u64 && sz == s.level_caps[lvl]) {
+                 kll_compact_level(mut s, lvl.to_u32())
+                 compacted = true
+                 break
+@@ -878,8 +879,23 @@
+         }
+     }
+     let out: Vec<f64> = Vec.with_capacity<f64>(m + 1u64)
+-    for i in 0u64..m {
+-        out.push(v.rank(split_points[i], kind)?)
++    let n = v.values.len()
++    if m >= n {
++        // Sorted splits and values allow one forward scan for dense histograms.
++        let inclusive = kind == RankKind.Inclusive
++        let j: u64 = 0u64
++        for i in 0u64..m {
++            let x = split_points[i]
++            while j < n && (v.values[j] < x || (inclusive && v.values[j] == x)) {
++                j += 1u64
++            }
++            let weight = if j == 0u64 { 0u64 } else { v.cum_weights[j - 1u64] }
++            out.push(weight.to_f64() / v.total_weight.to_f64())
++        }
++    } else {
++        for i in 0u64..m {
++            out.push(v.rank(split_points[i], kind)?)
++        }
+     }
+     out.push(1.0)
+     out
+@@ -888,16 +904,17 @@
+ /// Computes the probability mass function across the `split_points.len + 1` bins defined by
+ /// strictly increasing `split_points` (entries sum to `1.0`).
+ pub fn KllView.pmf(v: KllView, split_points: [f64], kind: RankKind) -> Vec<f64> fails { Error } {
+-    let cdf: Vec<f64> = v.cdf(split_points, kind)?
+-    let n: u64 = cdf.len()
+-    let out: Vec<f64> = Vec.with_capacity<f64>(n)
+-    let prev: f64 = 0.0
+-    for i in 0u64..n {
+-        let cur: f64 = cdf[i]
+-        out.push(cur - prev)
+-        prev = cur
++    kll_bin_masses(v.cdf(split_points, kind)?)
++}
++
++// Reuse the temporary CDF allocation. Descending order preserves both operands.
++priv fn kll_bin_masses(move bins: Vec<f64>) -> Vec<f64> {
++    let i = bins.len()
++    while i > 1u64 {
++        i -= 1u64
++        bins[i] = bins[i] - bins[i - 1u64]
+     }
+-    out
++    bins
+ }
+
+ /// Convenience single-quantile query (builds a [[KllView]] once). Use [[Kll.sorted_view]] or
+@@ -992,16 +1009,7 @@
+
+ /// Probability mass function across bins defined by strictly increasing `split_points`.
+ pub fn Kll.pmf(s: Kll, split_points: [f64], kind: RankKind) -> Vec<f64> fails { Error } {
+-    let cdf: Vec<f64> = s.cdf(split_points, kind)?
+-    let n: u64 = cdf.len()
+-    let out: Vec<f64> = Vec.with_capacity<f64>(n)
+-    let prev: f64 = 0.0
+-    for i in 0u64..n {
+-        let cur: f64 = cdf[i]
+-        out.push(cur - prev)
+-        prev = cur
+-    }
+-    out
++    kll_bin_masses(s.cdf(split_points, kind)?)
+ }
+
+ // --- Compact canonical binary serialization ---
+--- a/pkg/sketch/kll_tests.blood
++++ b/pkg/sketch/kll_tests.blood
+@@ -577,3 +577,49 @@
+     let r_nan: Result<Kll, Error> = try { Kll.with_error(std.f64.NAN, 1u64)? }
+     assert r_nan is Result.Err(Error.InvalidParameter)
+ }
++
++test "kll: every partition at capacity remains exact" {
++    for cut in 0u64..9u64 {
++        let a = Kll.new(8u16, 1u64)?
++        let b = Kll.new(8u16, 2u64)?
++        for j in 0u64..8u64 {
++            if j < cut { a.add(j.to_f64())? } else { b.add(j.to_f64())? }
++        }
++        a.merge(b)?
++        assert a.retained_count() == 8u64
++        assert a.normalized_rank_error() == 0.0
++        for j in 0u64..8u64 {
++            assert a.rank(j.to_f64(), .Exclusive)? == j.to_f64() / 8.0
++        }
++        a.add(8.0)?
++        assert a.count() == 9u64
++    }
++}
++
++test "kll: dense bins match scalar ranks with duplicate values and compaction" {
++    let s = Kll.new(32u16, 7u64)?
++    let points: Vec<f64> = Vec.with_capacity<f64>(256u64)
++    for i in 0u64..256u64 { points.push(i.to_f64() - 1.0) }
++    let splits = points.slice(0u64, 256u64)
++    for j in 0u64..4096u64 {
++        s.add((j % 101u64).to_f64())?
++        if j == 15u64 || j == 4095u64 {
++            let view = s.sorted_view()
++            for mode in 0u64..2u64 {
++                let kind: RankKind = if mode == 0u64 { .Inclusive } else { .Exclusive }
++                let cumulative = view.cdf(splits, kind)?
++                let mass = s.pmf(splits, kind)?
++                let from_view = view.pmf(splits, kind)?
++                let prev: f64 = 0.0
++                for i in 0u64..256u64 {
++                    let r = s.rank(splits[i], kind)?
++                    assert cumulative[i] == r
++                    assert mass[i] == r - prev
++                    assert from_view[i] == mass[i]
++                    prev = r
++                }
++                assert mass[256u64] == 1.0 - prev
++            }
++        }
++    }
++}

@@ -1,0 +1,20 @@
+namespace kllbench
+
+priv fn histogram() -> u8 fails { sketch.Error } {
+    let s = sketch.Kll.new(200u16, 42u64)?
+    for i in 0u64..100000u64 { s.add((i % 4096u64).to_f64())? }
+    let v = s.sorted_view()
+    let points: Vec<f64> = Vec.with_capacity<f64>(4096u64)
+    for i in 0u64..4096u64 { points.push(i.to_f64()) }
+    let splits = points.slice(0u64, 4096u64)
+    let sum: f64 = 0.0
+    for i in 0u64..5000u64 {
+        let bins = v.pmf(splits, .Inclusive)?
+        sum += bins[i % 4096u64]
+    }
+    if sum >= 1.0 - 1e-10 && sum <= 2.0 { 0u8 } else { 1u8 }
+}
+
+pub fn main() -> u8 {
+    histogram() catch { _ => 2u8 }
+}

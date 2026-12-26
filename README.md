@@ -1,5 +1,8 @@
 # blood-probe
 
+[Round 14](raw/round14/README.md) includes the KLL exact-merge fix, dense
+histogram optimization, regression tests and a reproducible Blood benchmark.
+
 Differential-testing probes, issue reports, and suggested patches for the Blood language
 (anomalyco/blood, v0.0.19 to v0.0.21 pre-alpha, December 2026).
 
