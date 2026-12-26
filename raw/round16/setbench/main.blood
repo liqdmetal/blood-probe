@@ -1,0 +1,46 @@
+namespace setbench
+
+priv fn masks(x: u64, y: u64) -> u8 fails { arrow.Error } {
+    let n = 1048573u64
+    let raw = std.bytes.Bytes.with_capacity(131080u64)
+    for i in 0u64..131080u64 { raw.push_byte((i % 251u64).to_u8()) }
+    let a = arrow.NullBuffer.from_buffer(arrow.Buffer.from_slice(raw.view_of()), x, n)?
+    let b = arrow.NullBuffer.from_buffer(arrow.Buffer.from_slice(raw.view_of()), y, n)?
+    let expected = a.and(b)?.null_count()
+    if expected == 0u64 || expected == n { return 2u8 }
+    for i in 0u64..4000u64 {
+        let result = a.and(b)?
+        if result.null_count() != expected { return 1u8 }
+    }
+    0u8
+}
+
+priv fn sets(mode: str) -> u8 {
+    let a = bitmap.Roaring64.new()
+    let b = bitmap.Roaring64.new()
+    let balanced = mode == "balanced"
+    let n = if balanced { 256u64 } else { 16384u64 }
+    for i in 0u64..n { assert a.insert((i << 32u64) + 7u64) }
+    let m = if balanced { 256u64 } else { 8u64 }
+    for i in 0u64..m {
+        let high = if balanced { i } else if mode == "apart" { n + i } else { i * 2048u64 + 2000u64 }
+        assert b.insert((high << 32u64) + 7u64)
+    }
+    let expected = if mode == "apart" { 0u64 } else { m }
+    let rounds = if balanced { 1500u64 } else { 6000u64 }
+    for i in 0u64..rounds {
+        let result = a.intersection(b)
+        if result.len() != expected { return 1u8 }
+    }
+    0u8
+}
+
+pub fn main() -> u8 needs { std.sys.Env } {
+    let args = std.os.args()
+    if args.len() != 1u64 { return 3u8 }
+    let mode = args[0u64]
+    if mode == "aligned" { return masks(8u64, 24u64) catch { _ => 4u8 } }
+    if mode == "mixed" { return masks(5u64, 16u64) catch { _ => 4u8 } }
+    if mode == "shifted" { return masks(3u64, 11u64) catch { _ => 4u8 } }
+    sets(mode)
+}

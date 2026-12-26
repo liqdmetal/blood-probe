@@ -1,0 +1,70 @@
+--- a/pkg/bitmap/portable_tests.blood
++++ b/pkg/bitmap/portable_tests.blood
+@@ -469,3 +469,26 @@
+     assert r_2048_bs.contains(0u32) && r_2048_bs.contains(8190u32) && !r_2048_bs.contains(8191u32)
+     assert r_2048_bs.portable_size() == 8u64 + 8u64 + 8192u64
+ }
++
++test "Roaring64 intersection matches membership across the sparse threshold" {
++    let sizes: [u64; 8] = [0, 1, 7, 127, 128, 129, 512, 2048]
++    for n in sizes {
++        let a = bitmap.Roaring64.new()
++        for i in 0u64..n { assert a.insert((i * 2u64 << 32u64) + i % 3u64) }
++        for shift in 0u64..16u64 {
++            let b = bitmap.Roaring64.new()
++            let expected: Vec<u64> = []
++            for j in 0u64..8u64 {
++                let v = ((shift + j * 37u64) << 32u64) + j % 3u64
++                assert b.insert(v)
++                if a.contains(v) { expected.push(v) }
++            }
++            assert a.intersection(b).to_vec() == expected
++            assert b.intersection(a).to_vec() == expected
++        }
++        assert a.insert(std.u64.MAX)
++        let top = bitmap.Roaring64.new()
++        assert top.insert(std.u64.MAX)
++        assert a.intersection(top).contains(std.u64.MAX)
++    }
++}
+--- a/pkg/bitmap/roaring64.blood
++++ b/pkg/bitmap/roaring64.blood
+@@ -331,9 +331,38 @@
+     a.merge(b, .Or)
+ }
+
++// Probe the larger key array when scanning it would dominate the merge.
++priv fn intersect_sparse64(small: Roaring64, large: Roaring64) -> Roaring64 {
++    let keys = large.highs.view_of()
++    let out = Roaring64.new()
++    let j = 0u64
++    for i in 0u64..small.highs.len() {
++        let h = small.highs[i]
++        if j < keys.len && keys[j] < h { j += lower_bound_u32(keys[j..keys.len], h) }
++        if j == keys.len { break }
++        if keys[j] == h {
++            let bucket = small.buckets[i].intersection(large.buckets[j])
++            j += 1u64
++            if !bucket.is_empty() {
++                out.highs.push(h)
++                out.buckets.push(move bucket)
++            }
++        }
++    }
++    out
++}
++
+ /// Returns `a ∩ b`.
+ pub fn Roaring64.intersection(a: Roaring64, b: Roaring64) -> Roaring64 {
++    let an = a.highs.len()
++    let bn = b.highs.len()
++    if an == 0u64 || bn == 0u64 { return Roaring64.new() }
++    if a.highs[an - 1u64] < b.highs[0u64] || b.highs[bn - 1u64] < a.highs[0u64] {
++        return Roaring64.new()
++    }
++    if an * 16u64 < bn { return intersect_sparse64(a, b) }
++    if bn * 16u64 < an { return intersect_sparse64(b, a) }
+     a.merge(b, .And)
+ }
+
+ /// Returns `a \ b`.

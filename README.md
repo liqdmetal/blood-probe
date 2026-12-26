@@ -1,5 +1,8 @@
 # blood-probe
 
+[Round 16](raw/round16/README.md) covers Arrow validity masks and Roaring64
+intersections, with separate patches and a shared benchmark.
+
 [Round 15](raw/round15/README.md) speeds up ordered quantile batches and
 endpoint queries, with shuffled and small batches as controls.
 

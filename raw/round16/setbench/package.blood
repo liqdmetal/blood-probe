@@ -1,0 +1,7 @@
+Package {
+    name: "setbench"
+    src: "."
+    entry: "setbench.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "arrow" }, Dep { name: "bitmap" }]
+}

@@ -1,0 +1,128 @@
+--- a/pkg/arrow/arrow_tests.blood
++++ b/pkg/arrow/arrow_tests.blood
+@@ -4534,3 +4534,29 @@
+         assert_u64_result((try budget_align_up(n, align)), ref_align_up(n, align))
+     }
+ }
++
++test "validity AND matches scalar bits across alignment and SIMD tails" {
++    let raw = std.bytes.Bytes.with_capacity(80u64)
++    for i in 0u64..80u64 { raw.push_byte(((i * 71u64 + 173u64) % 256u64).to_u8()) }
++    let lengths: [u64; 12] = [0, 1, 7, 8, 9, 63, 64, 65, 255, 256, 257, 513]
++    for n in lengths {
++        for x in 8u64..16u64 {
++            for y in 24u64..32u64 {
++                let a = NullBuffer.from_buffer(Buffer.from_slice(raw.view_of()[0u64..bit_ceil_bytes(x + n)]), x, n)?
++                let b = NullBuffer.from_buffer(Buffer.from_slice(raw.view_of()[0u64..bit_ceil_bytes(y + n)]), y, n)?
++                let c = a.and(b)?
++                let count = 0u64
++                for i in 0u64..n {
++                    let expected = a.is_valid(i) && b.is_valid(i)
++                    assert c.is_valid(i) == expected
++                    if !expected { count += 1u64 }
++                }
++                assert c.null_count() == count
++                if a.null_count() > 0u64 && b.null_count() > 0u64 {
++                    assert c.bit_offset() == 0u64
++                    for i in n..(bit_ceil_bytes(n) * 8u64) { assert !get_bit(c.raw_bytes(), i) }
++                }
++            }
++        }
++    }
++}
+--- a/pkg/arrow/bitmap.blood
++++ b/pkg/arrow/bitmap.blood
+@@ -147,6 +147,21 @@
+
+     let out: std.bytes.Bytes = std.bytes.Bytes.zeroed(out_bytes)
+     let dst: [u8] = out.slice_mut(0u64, out_bytes)
++    shifted_bits_into(src, start_byte, bit_shift, mut dst, false)
++    let rem: u64 = bit_len & 7u64
++    if rem != 0u64 {
++        let mask: u8 = ((1u32 << rem.to_u32()) - 1u32).to_u8()
++        dst[out_bytes - 1u64] = dst[out_bytes - 1u64] & mask
++    }
++    out
++}
++
++// Write the shifted bytes directly into a fresh buffer or intersect them with
++// an already compacted slice. The caller owns the final padding mask.
++@inline(always)
++@overflow(wrap)
++priv fn shifted_bits_into(src: [u8], start_byte: u64, bit_shift: u64, mut dst: [u8], intersect: bool) {
++    let out_bytes = dst.len()
+     let rshift: u64 = bit_shift
+     let lshift: u64 = 64u64 - rshift
+     let src_len: u64 = src.len()
+@@ -157,7 +172,8 @@
+         let lo: u64 = std.bytes.load_u64_le(src, start_byte + i)
+         let hi_b: u64 = src[start_byte + i + 8u64].to_u64()
+         let merged: u64 = (lo >> rshift) | (hi_b << lshift)
+-        std.bytes.store_u64_le_slice(mut dst, i, merged)
++        let value = if intersect { merged & std.bytes.load_u64_le(dst, i) } else { merged }
++        std.bytes.store_u64_le_slice(mut dst, i, value)
+         i += 8u64
+     }
+
+@@ -170,16 +186,9 @@
+         } else {
+             0u8
+         }
+-        dst[i] = b0 | b1
++        dst[i] = if intersect { dst[i] & (b0 | b1) } else { b0 | b1 }
+         i += 1u64
+     }
+-
+-    let rem: u64 = bit_len & 7u64
+-    if rem != 0u64 {
+-        let mask: u8 = ((1u32 << rem.to_u32()) - 1u32).to_u8()
+-        dst[out_bytes - 1u64] = dst[out_bytes - 1u64] & mask
+-    }
+-    out
+ }
+
+ /// Owned Arrow validity bitmap with bit-level offset and cached null count.
+@@ -402,12 +411,37 @@
+     if !b.has_bitmap || b.null_count == 0u64 {
+         return a.slice(0u64, n)?
+     }
+-    let ab: std.bytes.Bytes = copy_bit_slice(a.buf.as_bytes(), a.bit_offset, n)
+-    let bb: std.bytes.Bytes = copy_bit_slice(b.buf.as_bytes(), b.bit_offset, n)
+-    let nb: u64 = bit_ceil_bytes(n)
+-    let dst: [u8] = ab.slice_mut(0u64, nb)
+-    let rhs: [u8] = bb.view_of()
+-    and_bitmaps_in_place(rhs, nb, mut dst)
++    let nb = bit_ceil_bytes(n)
++    if (a.bit_offset & 7u64) == 0u64 && (b.bit_offset & 7u64) == 0u64 {
++        let left = a.bit_offset >> 3u64
++        let right = b.bit_offset >> 3u64
++        let out = std.bytes.Bytes.zeroed(nb)
++        let dst = out.slice_mut(0u64, nb)
++        and_bitmaps_into(a.buf.as_bytes()[left..left + nb], b.buf.as_bytes()[right..right + nb], nb, mut dst)
++        let rem = n & 7u64
++        if rem != 0u64 {
++            dst[nb - 1u64] = dst[nb - 1u64] & ((1u32 << rem.to_u32()) - 1u32).to_u8()
++        }
++        return NullBuffer.from_buffer(Buffer.from_bytes(move out), 0u64, n)?
++    }
++    // Compact one operand for the result, borrowing the other when byte-aligned.
++    // The compacted operand already has zero padding in its final byte.
++    let swap = (b.bit_offset & 7u64) != 0u64 && (a.bit_offset & 7u64) == 0u64
++    let ab = if swap {
++        copy_bit_slice(b.buf.as_bytes(), b.bit_offset, n)
++    } else {
++        copy_bit_slice(a.buf.as_bytes(), a.bit_offset, n)
++    }
++    let dst = ab.slice_mut(0u64, nb)
++    if swap {
++        let start = a.bit_offset >> 3u64
++        and_bitmaps_in_place(a.buf.as_bytes()[start..start + nb], nb, mut dst)
++    } else if (b.bit_offset & 7u64) == 0u64 {
++        let start = b.bit_offset >> 3u64
++        and_bitmaps_in_place(b.buf.as_bytes()[start..start + nb], nb, mut dst)
++    } else {
++        shifted_bits_into(b.buf.as_bytes(), b.bit_offset >> 3u64, b.bit_offset & 7u64, mut dst, true)
++    }
+     let valid: u64 = count_set_bits(ab.view_of(), 0u64, n)
+     let nc: u64 = n - valid
+     if nc == 0u64 {
