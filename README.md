@@ -1,11 +1,12 @@
 # blood-probe
 
+[Round 22](raw/round22/README.md) covers quaternion rotations and double-precision vector norms.
 [Round 21](raw/round21/README.md) covers inverse timeline lookups and Bézier easing.
 [Round 20](raw/round20/README.md) covers histogram bounds and escaped fuzzy queries.
 [Round 19](raw/round19/README.md) covers TOML path parsing.
 [Round 18](raw/round18/README.md) covers SemVer prerelease comparison.
 Run `bash raw/check-packages.sh /path/to/blood-source` with Blood, Python 3
-and GNU patch installed to replay rounds 14–21 in a temporary workspace.
+and GNU patch installed to replay rounds 14–22 in a temporary workspace.
 The source directory is read only. Start with unpatched sources. A patch
 failure on another revision may indicate upstream drift or an integrated fix.
 

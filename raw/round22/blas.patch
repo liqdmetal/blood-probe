@@ -1,0 +1,71 @@
+--- a/pkg/blas/blas_tests.blood
++++ b/pkg/blas/blas_tests.blood
+@@ -547,3 +547,27 @@
+         )
+     }
+ }
++
++test "dnrm2 retains small squared contributions with either order and nonunit stride" {
++    provide { Ref } {
++        let small = 1.0f64 / 134217728.0
++        let x: Vec<f64> = [1.0f64]
++        for _ in 0u64..16u64 {
++            x.push(std.f64.NAN)
++            x.push(small)
++        }
++        let expected = std.f64.from_bits(1.0f64.to_bits() + 2u64)
++        assert Blas.dnrm2(17u64, x.view_of(), 2u64)? == expected
++        x[0] = small
++        x[32] = 1.0
++        assert Blas.dnrm2(17u64, x.view_of(), 2u64)? == expected
++    }
++}
++
++test "dnrm2 detects overflow from a tail of individually tiny squares" {
++    provide { Ref } {
++        let x: Vec<f64> = [std.f64.MAX]
++        for _ in 0u64..16u64 { x.push(std.f64.MAX / 134217728.0) }
++        assert Blas.dnrm2(17u64, x.view_of(), 1u64)?.is_infinite()
++    }
++}
+--- a/pkg/blas/ref.blood
++++ b/pkg/blas/ref.blood
+@@ -143,7 +143,8 @@
+         validate_unary_vec(n, incx, x.len())?
+         if n == 0u64 { return 0.0f64 }
+         let scale: f64 = 0.0f64
+-        let ssq: f64 = 1.0f64
++        let ssq = 0.0f64
++        let residual = 0.0f64
+         let has_inf: bool = false
+         for i in 0u64..n {
+             let v = x[i * incx]
+@@ -153,18 +154,25 @@
+             } else if !has_inf {
+                 let ax = v.abs()
+                 if ax != 0.0f64 {
+-                    if scale < ax {
++                    // Carry rounding losses in the same units as the scaled sum.
++                    let term = if scale < ax {
+                         let r = scale / ax
+-                        ssq = 1.0f64 + ssq * r * r
++                        ssq = ssq * r * r
++                        residual = residual * r * r
+                         scale = ax
++                        1.0f64
+                     } else {
+                         let r = ax / scale
+-                        ssq += r * r
++                        r * r
+                     }
++                    let next = ssq + term
++                    residual += if ssq >= term { (ssq - next) + term } else { (term - next) + ssq }
++                    ssq = next
+                 }
+             }
+         }
+         if has_inf { return std.f64.INFINITY }
++        ssq += residual
+         let r = ssq.sqrt()
+         let prod = scale * r
+         if prod.is_infinite() || (prod == std.f64.MAX && ssq > 1.0f64) {

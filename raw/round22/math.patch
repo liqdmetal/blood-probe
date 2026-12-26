@@ -1,0 +1,60 @@
+--- a/pkg/math/math_tests.blood
++++ b/pkg/math/math_tests.blood
+@@ -1675,3 +1675,16 @@
+     )
+     assert m4_inf.determinant() == inf
+ }
++
++test "half turns preserve finite vectors when doubled cross products overflow" {
++    let q = math.Quat.from_xyzw(0.0, 0.0, 1.0, 0.0)
++    let v = math.Vec3.new(std.f32.MAX, -2.0e38, std.f32.from_bits(1u32))
++    assert q.mul_vec3(v) == math.Vec3.new(-v.x, -v.y, v.z)
++    assert q.mul_vec3(q.mul_vec3(v)) == v
++}
++
++test "scaled quarter turn preserves a maximum magnitude coordinate" {
++    let q = math.Quat.from_xyzw(0.0, 0.0, 7.0, 7.0)
++    let v = math.Vec3.new(std.f32.MAX, 0.0, 1.0)
++    assert q.mul_vec3(v) == math.Vec3.new(0.0, std.f32.MAX, 1.0)
++}
+--- a/pkg/math/quat.blood
++++ b/pkg/math/quat.blood
+@@ -213,6 +213,28 @@
+     }
+ }
+
++// A doubled cross product can overflow even for a representable rotation.
++// Form the homogeneous rotation matrix directly from the original quaternion.
++// Products of three finite f32 values fit in f64, even at the extremes.
++priv fn rotate_wide(q: Quat, v: Vec3) -> Vec3 {
++    let x = q.x.to_f64()
++    let y = q.y.to_f64()
++    let z = q.z.to_f64()
++    let w = q.w.to_f64()
++    let a = v.x.to_f64()
++    let b = v.y.to_f64()
++    let c = v.z.to_f64()
++    let xx = x * x
++    let yy = y * y
++    let zz = z * z
++    let ww = w * w
++    let norm_sq = xx + yy + zz + ww
++    let rx = ((ww + xx) - (yy + zz)) * a + 2.0 * ((x * y - w * z) * b + (x * z + w * y) * c)
++    let ry = ((ww + yy) - (xx + zz)) * b + 2.0 * ((x * y + w * z) * a + (y * z - w * x) * c)
++    let rz = ((ww + zz) - (xx + yy)) * c + 2.0 * ((x * z - w * y) * a + (y * z + w * x) * b)
++    Vec3.new((rx / norm_sq).to_f32(), (ry / norm_sq).to_f32(), (rz / norm_sq).to_f32())
++}
++
+ /// Rotates `v` by `q`, normalizing `q` first; zero or non-finite `q` leaves `v` unchanged.
+ @inline
+ pub fn Quat.mul_vec3(q: Quat, v: Vec3) -> Vec3 {
+@@ -221,7 +243,8 @@
+     let u = q_norm_valid(q, bm)
+     let p = Vec3.new(u.x, u.y, u.z)
+     let t = p.cross(v).scale(2.0)
+-    v.add(t.scale(u.w)).add(p.cross(t))
++    let result = v.add(t.scale(u.w)).add(p.cross(t))
++    if result.is_finite() || !v.is_finite() { result } else { rotate_wide(q, v) }
+ }
+
+ /// Advances `q` by world-space angular velocity `omega` (radians per second) over `dt`

@@ -1,0 +1,19 @@
+namespace math.tests
+
+test "large coordinate rotations agree with signed axis permutations" {
+    let big = std.f32.MAX
+    let v = math.Vec3.new(big, -big, 2.0e38)
+    for s in [1.0f32, -7.0, std.f32.MAX, std.f32.from_bits(1u32)] {
+        let qx = math.Quat.from_xyzw(s, 0.0, 0.0, s)
+        let qy = math.Quat.from_xyzw(0.0, s, 0.0, s)
+        let qz = math.Quat.from_xyzw(0.0, 0.0, s, s)
+        let cycle = math.Quat.from_xyzw(s, s, s, s)
+        assert qx.mul_vec3(v) == math.Vec3.new(v.x, -v.z, v.y)
+        assert qy.mul_vec3(v) == math.Vec3.new(v.z, v.y, -v.x)
+        assert qz.mul_vec3(v) == math.Vec3.new(-v.y, v.x, v.z)
+        assert cycle.mul_vec3(v) == math.Vec3.new(v.z, v.x, v.y)
+        assert cycle.conjugate().mul_vec3(v) == math.Vec3.new(v.y, v.z, v.x)
+    }
+    assert math.Quat.ZERO.mul_vec3(v) == v
+    assert math.Quat.from_xyzw(0.0, std.f32.NAN, 0.0, 1.0).mul_vec3(v) == v
+}
