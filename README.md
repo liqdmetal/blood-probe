@@ -1,5 +1,8 @@
 # blood-probe
 
+[Round 15](raw/round15/README.md) speeds up ordered quantile batches and
+endpoint queries, with shuffled and small batches as controls.
+
 [Round 14](raw/round14/README.md) includes the KLL exact-merge fix, dense
 histogram optimization, regression tests and a reproducible Blood benchmark.
 

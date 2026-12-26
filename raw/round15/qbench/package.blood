@@ -1,0 +1,7 @@
+Package {
+    name: "qbench"
+    src: "."
+    entry: "qbench.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "sketch" }]
+}

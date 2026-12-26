@@ -1,0 +1,146 @@
+--- a/pkg/sketch/kll.blood
++++ b/pkg/sketch/kll.blood
+@@ -835,6 +835,12 @@
+ @inline
+ pub fn KllView.retained_count(v: KllView) -> u64 { v.values.len() }
+
++@inline
++priv fn kll_target(q: f64, weight: u64) -> u64 {
++    let target: u64 = (q * weight.to_f64()).ceil().to_u64()
++    if target == 0u64 { 1u64 } else if target > weight { weight } else { target }
++}
++
+ /// Returns the approximate quantile at normalized rank `q` (`0.0 <= q <= 1.0`).
+ ///
+ /// Exact endpoints: `q == 0.0` returns `min_val`, `q == 1.0` returns `max_val`.
+@@ -844,8 +850,7 @@
+     if q.is_nan() || q < 0.0 || q > 1.0 { fail Error.InvalidQuantile }
+     if q == 0.0 { return v.min_val }
+     if q == 1.0 { return v.max_val }
+-    let target: u64 = (q * v.total_weight.to_f64()).ceil().to_u64()
+-    let want: u64 = if target == 0u64 { 1u64 } else if target > v.total_weight { v.total_weight } else { target }
++    let want = kll_target(q, v.total_weight)
+     let len: u64 = v.cum_weights.len()
+     let ws: [u64] = v.cum_weights.slice(0u64, len)
+     let idx: u64 = lower_bound_u64_branchless(ws, want)
+@@ -928,12 +933,52 @@
+     view.quantile(q)?
+ }
+
+-/// Batch quantile query building one [[KllView]] for all requested ranks `qs`.
++/// Batch quantiles in input order. Dense ordered requests share a forward scan.
+ pub fn Kll.quantiles(s: Kll, qs: [f64]) -> Vec<f64> fails { Error } {
+-    let view: KllView = s.sorted_view()
++    if qs.len == 0u64 { return Vec.with_capacity<f64>(0u64) }
++    if s.n == 0u64 { fail Error.EmptySketch }
++    // Avoid a weighted view when every answer is already stored in the sketch.
++    let endpoints = true
++    for i in 0u64..qs.len {
++        if qs[i] != 0.0 && qs[i] != 1.0 {
++            endpoints = false
++            break
++        }
++    }
+     let out: Vec<f64> = Vec.with_capacity<f64>(qs.len)
++    if endpoints {
++        for i in 0u64..qs.len {
++            out.push(if qs[i] == 0.0 { s.min_val } else { s.max_val })
++        }
++        return out
++    }
++    let view = s.sorted_view()
++    let n = view.retained_count()
++    let ordered = qs.len >= n
++    if ordered {
++        for i in 1u64..qs.len {
++            if qs[i] < qs[i - 1u64] {
++                ordered = false
++                break
++            }
++        }
++    }
++    let weights = view.cum_weights.slice(0u64, n)
++    let j: u64 = 0u64
+     for i in 0u64..qs.len {
+-        out.push(view.quantile(qs[i])?)
++        let q = qs[i]
++        if q.is_nan() || q < 0.0 || q > 1.0 { fail Error.InvalidQuantile }
++        if q == 0.0 { out.push(s.min_val) }
++        else if q == 1.0 { out.push(s.max_val) }
++        else {
++            let want = kll_target(q, s.n)
++            if ordered {
++                while weights[j] < want { j += 1u64 }
++            } else {
++                j = lower_bound_u64_branchless(weights, want)
++            }
++            out.push(view.values[j])
++        }
+     }
+     out
+ }
+--- a/pkg/sketch/kll_tests.blood
++++ b/pkg/sketch/kll_tests.blood
+@@ -623,3 +623,62 @@
+         }
+     }
+ }
++
++test "kll: ordered and shuffled batches agree with scalar quantiles" {
++    let s = Kll.new(32u16, 19u64)?
++    let ordered: Vec<f64> = Vec.with_capacity<f64>(1026u64)
++    let mixed: Vec<f64> = Vec.with_capacity<f64>(1026u64)
++    for i in 0u64..1026u64 {
++        ordered.push((i / 2u64).to_f64() / 512.0)
++        mixed.push(((i * 71u64) % 513u64).to_f64() / 512.0)
++    }
++    for i in 0u64..8192u64 {
++        s.add(((i * 17u64) % 151u64).to_f64())?
++        if i == 0u64 || i == 31u64 || i == 8191u64 {
++            let v = s.sorted_view()
++            let a = s.quantiles(ordered.slice(0u64, ordered.len()))?
++            let b = s.quantiles(mixed.slice(0u64, mixed.len()))?
++            for j in 0u64..1026u64 {
++                assert a[j] == v.quantile(ordered[j])?
++                assert b[j] == v.quantile(mixed[j])?
++            }
++        }
++    }
++}
++
++test "kll: endpoint batches, empty inputs and invalid ranks" {
++    let s = Kll.new(8u16, 11u64)?
++    let ends: [f64; 4] = [1.0, 0.0, 0.0, 1.0]
++    let empty: Vec<f64> = []
++    let result = s.quantiles(empty.slice(0u64, 0u64))?
++    assert result.len() == 0u64
++    let bad: [f64; 4] = [0.0, 0.25, std.f64.NAN, 1.0]
++    let no_data: Result<Vec<f64>, Error> = try { s.quantiles(bad)? }
++    assert no_data == Result.Err(Error.EmptySketch)
++    s.add(7.0)?
++    s.add(-3.0)?
++    let values = s.quantiles(ends)?
++    assert values[0u64] == 7.0 && values[1u64] == -3.0
++    assert values[2u64] == -3.0 && values[3u64] == 7.0
++    let nan: Result<Vec<f64>, Error> = try { s.quantiles(bad)? }
++    assert nan == Result.Err(Error.InvalidQuantile)
++    let high: [f64; 3] = [0.25, 0.9, 1.01]
++    let invalid: Result<Vec<f64>, Error> = try { s.quantiles(high)? }
++    assert invalid == Result.Err(Error.InvalidQuantile)
++}
++
++test "kll: sparse requests and a late inversion preserve input order" {
++    let s = Kll.new(64u16, 5u64)?
++    for i in 0u64..64u64 { s.add((63u64 - i).to_f64())? }
++    let few: [f64; 3] = [0.75, 0.25, 0.5]
++    let a = s.quantiles(few)?
++    assert a[0u64] == 47.0 && a[1u64] == 15.0 && a[2u64] == 31.0
++    let ranks: Vec<f64> = []
++    for i in 0u64..65u64 { ranks.push(i.to_f64() / 64.0) }
++    ranks.push(0.125)
++    let b = s.quantiles(ranks.slice(0u64, ranks.len()))?
++    assert b[64u64] == 63.0 && b[65u64] == 7.0
++    let bad: [f64; 2] = [1.0, -0.1]
++    let invalid: Result<Vec<f64>, Error> = try { s.quantiles(bad)? }
++    assert invalid == Result.Err(Error.InvalidQuantile)
++}
