@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Usage: bash raw/check-packages.sh /path/to/blood-source
+set -euo pipefail
+probe=$(cd "$(dirname "$0")" && pwd)
+src=$(cd "${1:?provide a Blood source directory}" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/pkg"
+cp "$probe/round18/workspace.blood" "$work/"
+packages=(sketch arrow bitmap graph color semver)
+for p in "${packages[@]}" lz4; do
+    cp -R "$src/pkg/$p" "$work/pkg/"
+done
+cd "$work"
+export BLOOD_NO_VERDICT_CACHE=1
+blood --version
+for file in round14/kll round15/quantiles round16/arrow round16/bitmap \
+            round17/weights round17/reachability round17/color round18/semver; do
+    patch --batch --forward --fuzz=0 -p1 < "$probe/$file.patch"
+done
+python3 "$probe/round18/oracle.py" > pkg/semver/oracle_tests.blood
+for p in "${packages[@]}"; do
+    echo "Checking pkg/$p"
+    blood test "pkg/$p"
+    blood check "pkg/$p"
+    blood lint "pkg/$p"
+done

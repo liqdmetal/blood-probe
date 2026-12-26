@@ -1,0 +1,25 @@
+namespace verbench
+
+priv fn run(mode: str) -> u8 fails { semver.Error } {
+    let base = "1.2.3-nightly.linux.x86-64.release-candidate.20261226.1042+one"
+    let left = if mode == "short" { "1.2.3-rc.1" } else if mode == "numeric" { "1.2.3-12345678901234567890123456789012345678901" } else { base }
+    let right = if mode == "short" { "1.2.3-rc.2" }
+        else if mode == "numeric" { "1.2.3-12345678901234567890123456789012345678902" }
+        else if mode == "early" { "1.2.3-preview" }
+        else if mode == "late" { "1.2.3-nightly.linux.x86-64.release-candidate.20261226.1043" }
+        else if mode == "middle" { "1.2.3-nightly.linux.x86-64.release-candidate.20261227.1042" }
+        else { "1.2.3-nightly.linux.x86-64.release-candidate.20261226.1042+two" }
+    let a = semver.Version.parse(left)?
+    let b = semver.Version.parse(right)?
+    let expected: Ordering = if mode == "equal" { .Equal } else { .Less }
+    for i in 0u64..3000000u64 {
+        if a.cmp_precedence(b) != expected { return 1u8 }
+    }
+    0u8
+}
+
+pub fn main() -> u8 needs { std.sys.Env } {
+    let args = std.os.args()
+    if args.len() != 1u64 { return 3u8 }
+    run(args[0u64]) catch { _ => 2u8 }
+}

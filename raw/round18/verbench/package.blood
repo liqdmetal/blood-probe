@@ -1,0 +1,7 @@
+Package {
+    name: "verbench"
+    src: "."
+    entry: "verbench.main"
+    ffi: Ffi {}
+    deps: [Dep { name: "semver" }]
+}

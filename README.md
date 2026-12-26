@@ -1,5 +1,11 @@
 # blood-probe
 
+[Round 18](raw/round18/README.md) covers SemVer prerelease comparison.
+Run `bash raw/check-packages.sh /path/to/blood-source` with Blood, Python 3
+and GNU patch installed to replay rounds 14–18 in a temporary workspace.
+The source directory is read only. Start with unpatched sources. A patch
+failure on another revision may indicate upstream drift or an integrated fix.
+
 [Round 17](raw/round17/README.md) covers graph weight updates, short-path
 reachability and CSS color name lookup.
 

@@ -1,0 +1,76 @@
+--- a/pkg/semver/ident.blood
++++ b/pkg/semver/ident.blood
+@@ -213,8 +213,7 @@
+ }
+
+ /// Compares two non-empty, validated pre-release strings per SemVer 2.0.0 §11.4.
+-/// Single-pass over bytes with zero allocations, zero `_memcmp`, and immediate early exit on
+-/// non-numeric segment mismatches (no tail scan when both sides are already proven alphanumeric).
++/// Compare shared prefixes in words before resolving numeric and ASCII ordering.
+ @overflow(wrap)
+ priv fn cmp_pre_nonempty(a_str: str, b_str: str) -> Ordering {
+     let a: [u8] = a_str
+@@ -231,8 +230,38 @@
+     if c0a != c0b && (c0a - '0') > 9u8 && (c0b - '0') > 9u8 {
+         return if c0a < c0b { .Less } else { .Greater }
+     }
++    // Skip shared bytes in words. Resume after a dot or on a shared non-digit:
++    // the latter proves both current identifiers are nonnumeric. Rewind over
++    // digits so a numeric suffix never hides an earlier letter or hyphen.
+     let ai: u64 = 0u64
+-    let bi: u64 = 0u64
++    let common = if an < bn { an } else { bn }
++    // Single-digit final components are common in short release candidates.
++    if an == bn && common >= 3u64 && common < 8u64 {
++        let last = an - 1u64
++        if a[last - 1u64] == '.' && (a[last] - '0') <= 9u8 && (b[last] - '0') <= 9u8
++            && a[0u64..last] == b[0u64..last] {
++            return if a[last] < b[last] { .Less } else if a[last] > b[last] { .Greater } else { .Equal }
++        }
++    }
++    if common >= 8u64 {
++        while common - ai >= 8u64 && std.bytes.load_u64_le(a, ai) == std.bytes.load_u64_le(b, ai) {
++            ai += 8u64
++        }
++        if ai == an && ai == bn { return .Equal }
++        let shared = ai
++        while ai > 0u64 {
++            let c = a[ai - 1u64]
++            if c == '.' { break }
++            ai -= 1u64
++            if (c - '0') > 9u8 { break }
++        }
++        // If the prefix of this identifier was all digits, dropping the
++        // same digit count on both sides preserves the length comparison.
++        if ai < shared && (ai == 0u64 || a[ai - 1u64] == '.') && (a[ai] - '0') <= 9u8 {
++            ai = shared - 1u64
++        }
++    }
++    let bi = ai
+
+     while ai < an && bi < bn {
+         let a_start: u64 = ai
+--- a/pkg/semver/semver_tests.blood
++++ b/pkg/semver/semver_tests.blood
+@@ -528,3 +528,21 @@
+     let s1: [u8; 33] = [0u8; 33]
+     assert (try v1.format_into(mut s1)) is .Err(std.Overflow {})
+ }
++
++test "prerelease precedence at shared word and identifier boundaries" {
++    let tags: Vec<str> = [
++        "1.2.3-12345678", "1.2.3-12345678.1", "1.2.3-123456789",
++        "1.2.3-12345678a", "1.2.3-a12345671", "1.2.3-a12345679",
++        "1.2.3-nightly.9", "1.2.3-nightly.10",
++        "1.2.3-nightly.20261226.9", "1.2.3-nightly.20261226.10", "1.2.3-nightly.10a",
++        "1.2.3-rc.1", "1.2.3-rc.2", "1.2.3-rc.10", "1.2.3-rc.1a",
++    ]
++    for i in 0u64..tags.len() {
++        let a = parse_ver_ok(tags[i])
++        for j in 0u64..tags.len() {
++            let b = parse_ver_ok(tags[j])
++            let expected: Ordering = if i < j { .Less } else if i > j { .Greater } else { .Equal }
++            assert a.cmp_precedence(b) == expected
++        }
++    }
++}
