@@ -1,0 +1,47 @@
+--- a/pkg/rational/rational.blood
++++ b/pkg/rational/rational.blood
+@@ -1168,6 +1168,19 @@
+ /// Truncated remainder `a - trunc(a / b) * b`.
+ /// Allocation-free on the inline 64-bit fast path.
+ pub fn Rational.rem(a: Rational, b: Rational) -> Rational fails { std.DivByZero } {
++    if a.repr is .Small { num: an, den: ad } {
++        if b.repr is .Small { num: bn, den: bd } {
++            if bn == 0 { fail std.DivByZero {} }
++            // Express both operands in units of 1/bd without constructing
++            // the quotient, which can exceed i64 even for small operands.
++            if ad > 0u64 && bd > 0u64 && bd % ad == 0u64 {
++                let divisor = std.i64.unsigned_abs(bn)
++                let scaled = u128_mul(std.i64.unsigned_abs(an), bd / ad)
++                let rem = u128_rem_u64(scaled, divisor)
++                return normalize_signed_u64(an < 0, rem, bd)
++            }
++        }
++    }
+     a.div(b)?.fract().mul(b)
+ }
+
+--- a/pkg/rational/rational_tests.blood
++++ b/pkg/rational/rational_tests.blood
+@@ -511,3 +511,22 @@
+     assert odd_above_neg.round_bigint() == std.bigint.BigInt.from_u64(3u64).neg()
+     assert odd_above_neg.round_even_bigint() == std.bigint.BigInt.from_u64(3u64).neg()
+ }
++
++test "small remainders avoid allocating an oversized quotient" {
++    let a = rational.Rational.from_i64(std.i64.MAX)
++    let b = rational.Rational.from_ratio(3, 4)?
++    let before = std.perf.heap_allocs()
++    let r = a.rem(b)?
++    let used = std.perf.heap_allocs() - before
++    assert r == rational.Rational.from_ratio(1, 4)?
++    assert used == 0u64
++}
++
++test "remainder handles signed minima, denominator multiples and zero" {
++    let m = rational.Rational.from_i64(std.i64.MIN)
++    assert m.rem(rational.Rational.from_i64(-1))?.is_zero()
++    assert m.rem(rational.Rational.from_ratio(-3, 4)?)? == rational.Rational.from_ratio(-1, 2)?
++    let a = rational.Rational.from_ratio(-5, 6)?
++    assert a.rem(rational.Rational.from_ratio(7, 12)?)? == rational.Rational.from_ratio(-1, 4)?
++    assert try { let _ = a.rem(rational.Rational.zero())?; false } catch { std.DivByZero {} => true }
++}

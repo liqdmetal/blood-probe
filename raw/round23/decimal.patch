@@ -1,0 +1,66 @@
+--- a/pkg/decimal/arith.blood
++++ b/pkg/decimal/arith.blood
+@@ -2019,11 +2019,13 @@
+     let n: u64 = weights.len()
+     if n == 0u64 { fail std.Malformed { at: 0u64 } }
+
++    let equal = true
+     let total_w: u64 = 0u64
+     for i in 0u64..n {
+         let (s, ov): (u64, bool) = std.u64.carrying_add(total_w, weights[i], false)
+         if ov { fail std.Overflow {} }
+         total_w = s
++        if weights[i] != weights[0] { equal = false }
+     }
+     if total_w == 0u64 { fail std.Malformed { at: 0u64 } }
+
+@@ -2033,6 +2035,20 @@
+     let m_hi: u32 = scaled.hi
+
+     let out: Vec<Decimal> = Vec.with_capacity<Decimal>(n)
++    if equal {
++        // All remainders tie. Divide the magnitude once and give the first
++        // extra shares one more unit, preserving input order and scale.
++        let (lo, hi, _, extra, _) = div_u192_by_u96(m_lo, m_hi.to_u64(), 0u64, n, 0u32)
++        let base = dec_make(lo, hi, neg, sc)
++        if extra != 0u64 {
++            // A nonzero remainder implies n > 1, so the increment fits in 96 bits.
++            let (next, carry) = std.u64.carrying_add(lo, 1u64, false)
++            let larger = dec_make(next, hi + (if carry { 1u32 } else { 0u32 }), neg, sc)
++            for _ in 0u64..extra { out.push(larger) }
++        }
++        for _ in extra..n { out.push(base) }
++        return out
++    }
+     let rems: Vec<u64> = Vec.with_capacity<u64>(n)
+     let rem_units: u64 = 0u64
+     let sum_lo: u64 = 0u64
+--- a/pkg/decimal/decimal_tests.blood
++++ b/pkg/decimal/decimal_tests.blood
+@@ -547,3 +547,26 @@
+     assert wres == dec("12345678901234567890.12")
+     assert wlen == 23u64
+ }
++
++test "equal weights use only the result buffer and award ties in order" {
++    let weights = [7u64; 128]
++    let amount = dec("-1.25")
++    let before = std.perf.heap_allocs()
++    let shares = decimal.Decimal.allocate(amount, weights, 2u8)?
++    let used = std.perf.heap_allocs() - before
++    assert used == 1u64
++    assert shares.len() == 128u64
++    for i in 0u64..128u64 {
++        assert shares[i].exact_eq(if i < 125u64 { dec("-0.01") } else { dec("0.00") })
++    }
++}
++
++test "equal splits retain high limbs and reject overflowing weight totals" {
++    let parts = decimal.Decimal.allocate(decimal.Decimal.MAX, [3u64, 3u64], 0u8)?
++    assert parts[0].exact_eq(dec("39614081257132168796771975168"))
++    assert parts[1].exact_eq(dec("39614081257132168796771975167"))
++    assert try {
++        let _ = decimal.Decimal.allocate(decimal.Decimal.ONE, [std.u64.MAX, std.u64.MAX], 0u8)?
++        false
++    } catch { std.Overflow {} => true, decimal.InvalidScale { .. } => false, std.Malformed { .. } => false, decimal.Inexact {} => false }
++}
