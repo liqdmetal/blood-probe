@@ -1,0 +1,95 @@
+--- a/pkg/log/log_tests.blood
++++ b/pkg/log/log_tests.blood
+@@ -993,3 +993,35 @@
+     assert recs[4].kind is .SpanBegin && recs[4].msg == "c1_after" && recs[4].parent_id == .Some(c1ctx.span_id)
+     assert recs[7].kind is .SpanBegin && recs[7].msg == "outer_after" && recs[7].parent_id == .Some(octx.span_id)
+ }
++
++test "zero capacity counts a dropped event without owning the payload" {
++    let zero = Ring.Buffer.new(0)
++    defer zero.close()
++    provide { std.sys.Clock.Fixed, std.Log.Null, Ring(zero) } {
++        let before = std.perf.heap_allocs()
++        std.Log.log(.Info, "a.long.target.for.the.zero.capacity.ring", "a message that exceeds inline storage", [
++            .Str("key", "a long value that exceeds inline storage"),
++        ])
++        let used = std.perf.heap_allocs() - before
++        assert used == 0u64
++    }
++    assert zero.len() == 0 && zero.dropped() == 1
++}
++
++test "zero capacity still forwards spans with context and counts only enabled records" {
++    let downstream = Ring.Buffer.new(8)
++    defer downstream.close()
++    let zero = Ring.Buffer.with_min_level(0, .Info)
++    defer zero.close()
++    provide { std.sys.Clock.Fixed, std.Log.Null, Ring(downstream), Ring(zero) } {
++        let span = std.Log.span_at(.Warn, "worker", .None, "task", [.Uint("id", 7)])
++        std.Log.debug("downstream only", [])
++        std.Log.info("shared", [.Str("key", "value")])
++        span.end()
++    }
++    let records = downstream.drain()
++    assert zero.dropped() == 3 && zero.len() == 0
++    assert records.len() == 4 && records[0].ctx is .Some
++    assert records[0].ctx == records[1].ctx && records[1].ctx == records[2].ctx
++    assert records[2].ctx == records[3].ctx && records[2].fields.len() == 1
++}
+--- a/pkg/log/ring.blood
++++ b/pkg/log/ring.blood
+@@ -87,16 +87,18 @@
+     std.sync.Shared.release_mutex<RingState>(move inner)
+ }
+
+-priv fn ring_push(mut st: RingState, move rec: OwnedRecord) {
++// Called under the ring lock, after filtering and span tracking. Count
++// dropped records before copying any payload into an owned record.
++priv fn ring_make_room(mut st: RingState) -> bool {
+     if st.cap == 0 {
+         st.dropped += 1
+-        return
++        return false
+     }
+     if st.entries.len() >= st.cap {
+         let _ = st.entries.pop_front()
+         st.dropped += 1
+     }
+-    st.entries.push_back(move rec)
++    true
+ }
+
+ priv fn ring_enabled(buf: Ring.Buffer, level: std.log.Level) -> bool {
+@@ -124,7 +126,9 @@
+     std.sync.Shared.with_mutex<RingState, Option<std.log.SpanContext>>(buf.inner, |mut st: RingState| -> Option<std.log.SpanContext> {
+         let eff_ctx = log.internal.span_tracker_resolve_ctx(st.spans, ctx)
+         if !level_at_least(level, st.min_level) { return eff_ctx }
+-        ring_push(mut st, event_record(ts_ns, level, target, eff_ctx, msg, fields))
++        if ring_make_room(mut st) {
++            st.entries.push_back(event_record(ts_ns, level, target, eff_ctx, msg, fields))
++        }
+         eff_ctx
+     })
+ }
+@@ -135,7 +139,9 @@
+         if !log.internal.span_tracker_begin_emitted(mut st.spans, meta, level, target, name, ds_opened, 0i64, []) {
+             return if ds_opened { .Some(meta) } else { .None }
+         }
+-        ring_push(mut st, span_begin_record(ts_ns, level, target, meta, name, fields))
++        if ring_make_room(mut st) {
++            st.entries.push_back(span_begin_record(ts_ns, level, target, meta, name, fields))
++        }
+         .Some(meta)
+     })
+ }
+@@ -150,7 +156,9 @@
+     std.sync.Shared.with_mutex<RingState, bool>(buf.inner, |mut st: RingState| -> bool {
+         let (act_opt, forward) = log.internal.span_tracker_leave_emitted(mut st.spans, meta.ctx)
+         let .Some(act) = act_opt else { return forward }
+-        ring_push(mut st, span_end_record(ts_ns, now_ns, meta, act.level, move act.target, act.parent_id, move act.name, status, fields))
++        if ring_make_room(mut st) {
++            st.entries.push_back(span_end_record(ts_ns, now_ns, meta, act.level, move act.target, act.parent_id, move act.name, status, fields))
++        }
+         forward
+     })
+ }

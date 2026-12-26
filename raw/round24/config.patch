@@ -1,0 +1,46 @@
+--- a/pkg/config/snapshot.blood
++++ b/pkg/config/snapshot.blood
+@@ -186,6 +186,12 @@
+             snapshot_canonicalize_arrays(mut low)
+         }
+     }
++    // An array-only layer or a full prune leaves no earlier positions to
++    // preserve. Keep the merged array prefixes and adopt the map in order.
++    if low.entries.is_empty() {
++        low.entries = move entries
++        return
++    }
+     for pair in move entries.into_entries() {
+         let (k, st) = move pair
+         low.entries.insert(move k, move st)
+--- a/pkg/config/toml_source_tests.blood
++++ b/pkg/config/toml_source_tests.blood
+@@ -500,3 +500,28 @@
+     )
+     assert cleared.is_empty() && cleared.get_str(deep_key) is .None
+ }
++
++test "array-only snapshot adopts incoming entries without rebuilding their order" {
++    let low = config.parse_toml_config("hosts = []\n", "empty")?
++    let high = config.Snapshot.from_pairs([("b", "old"), ("a", "first"), ("b", "new")], "inline")
++    let before = std.perf.heap_allocs()
++    let merged = config.Snapshot.merge(move low, move high)
++    let used = std.perf.heap_allocs() - before
++    assert used == 0u64
++    let expected = config.parse_toml_config("hosts = []\n", "empty")?
++    let expected_pairs = config.Snapshot.from_pairs([("b", "new"), ("a", "first")], "inline")
++    assert merged == config.Snapshot.merge(move expected, move expected_pairs)
++    let base = config.Snapshot.from_pairs([("hosts.0", "stale"), ("hosts.01", "keep")], "base")
++    let result = config.Snapshot.merge(move base, move merged)
++    assert result.get_str("hosts.0") is .None
++    assert (result.get_str("hosts.01") ?? "") == "keep"
++    assert (result.get_str("b") ?? "") == "new"
++}
++
++test "a full array replacement keeps the high map order and provenance" {
++    let low = config.parse_toml_config("hosts = [1, 2, 3]\n", "low")?
++    let doc = "z = 5\nhosts = [9]\na = 2\n"
++    let high = config.parse_toml_config(doc, "high")?
++    let merged = config.Snapshot.merge(move low, move high)
++    assert merged == config.parse_toml_config(doc, "high")?
++}

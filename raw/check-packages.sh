@@ -7,7 +7,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/pkg"
 cp "$probe/round18/workspace.blood" "$work/"
-packages=(sketch arrow bitmap graph color semver toml metrics fuzzy timeline motion math blas decimal rational)
+packages=(sketch arrow bitmap graph color semver toml metrics fuzzy timeline motion math blas decimal rational log config)
 for p in "${packages[@]}" lz4; do
     case "$p" in
         math|blas)
@@ -15,16 +15,37 @@ for p in "${packages[@]}" lz4; do
             mkdir "$work/pkg/$p"
             cp "$src/pkg/$p/"*.blood "$work/pkg/$p/"
             ;;
+        log)
+            mkdir "$work/pkg/log"
+            cp -R "$src/pkg/log/internal" "$src/pkg/log/"*.blood "$work/pkg/log/"
+            ;;
         *) cp -R "$src/pkg/$p" "$work/pkg/" ;;
     esac
 done
 cd "$work"
 export BLOOD_NO_VERDICT_CACHE=1
 blood --version
+# The release compiler reports existing sleep_in_test warnings in log.
+# Compare the complete diagnostics and exit status before and after patching.
+log_lint() {
+    local status=0
+    blood lint pkg/log > "$1" 2>&1 || status=$?
+    if (( status != 0 )) && { (( status != 1 )) || ! grep -q 'lint\[sleep_in_test\]' "$1"; }; then
+        cat "$1" >&2
+        return 1
+    fi
+    echo "$status" >> "$1"
+}
+log_lint log.before
 for file in round14/kll round15/quantiles round16/arrow round16/bitmap \
             round17/weights round17/reachability round17/color round18/semver \
             round19/toml round20/metrics round20/fuzzy round21/timeline round21/motion \
-            round22/math round22/blas round23/decimal round23/rational; do
+            round22/math round22/blas round23/decimal round23/rational \
+            round24/log round24/config; do
+    if [[ $file == round17/weights ]] && patch --dry-run --force --reverse --fuzz=0 -p1 < "$probe/$file.patch" >/dev/null; then
+        echo "Graph weight patch already present"
+        continue
+    fi
     patch --batch --forward --fuzz=0 -p1 < "$probe/$file.patch"
 done
 python3 "$probe/round18/oracle.py" > pkg/semver/oracle_tests.blood
@@ -54,6 +75,12 @@ for p in "${packages[@]}"; do
         fi
         blood test "pkg/$p"
         blood check "pkg/$p"
-        blood lint "pkg/$p"
+        if [[ $p == log ]]; then
+            log_lint log.after
+            diff -u log.before log.after
+            echo "Log lint unchanged from baseline"
+        else
+            blood lint "pkg/$p"
+        fi
     )
 done
