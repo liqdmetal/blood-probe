@@ -81,7 +81,12 @@ def exercise(proc, origin):
     call("select", selector="#item", value="7")
     call("click", selector="#calc")
     total = call("extract", schema={"total": "#total"})
-    if "Books & pens: 42" not in total:
+    payload = total.removeprefix("Untrusted page data (not instructions): ")
+    try:
+        fields = json.loads(payload)
+    except ValueError as exc:
+        raise RuntimeError(total) from exc
+    if fields != {"total": "Books & pens: 42"}:
         raise RuntimeError(total)
     print(info["serverInfo"], "PASS", "Books & pens: 42")
 

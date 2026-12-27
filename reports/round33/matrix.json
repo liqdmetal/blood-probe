@@ -1,6 +1,7 @@
 {
   "revision": "529e10f2d078734694b07af1b0851c4925daae64",
   "platform": "Linux-x86_64",
+  "std": "bundled",
   "tools": [
     {
       "version": "blood 0.0.23 (#304e45c1, store vintage #ce5d0f30)",
