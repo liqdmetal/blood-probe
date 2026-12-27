@@ -1,9 +1,22 @@
 # Blood Probe
 
-Independent regression tests, reference comparisons and performance experiments
-for [Blood](https://github.com/anomalyco/blood). We turn unexpected behavior
-into a small example that another developer can run, then test a proposed fix
-against the same input.
+Compare [Blood](https://github.com/anomalyco/blood) releases, reproduce
+regressions and verify fixes against the same workloads.
+
+## Replay a real regression in one command
+
+Blood 0.0.24 refused 19 of 62 config tests on an older source checkout.
+After a one-line change in CLI derive, all 62 passed on both compilers.
+Replay the saved results with Python 3.9+ from the repository root.
+No Blood installation or network access is needed.
+
+```sh
+python3 raw/triage.py reports/round38/original38/matrix.json --verify-fix reports/round38/patched38/matrix.json
+```
+
+[See the draft report](reports/round38/draft.md) · [Verify the fix](reports/round38/verified.md) · [Reproduce the experiment](reports/round38/README.md)
+
+## Package coverage
 
 **1,150 tests passed across 26 packages** on the
 [tested fork revision](https://github.com/liqdmetal/blood/tree/529e10f2d078734694b07af1b0851c4925daae64)
