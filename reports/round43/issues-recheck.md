@@ -42,6 +42,10 @@ noted per row). Nothing pushed.
 | 28 | bsqlite | date rounding | strftime `%f` → `26.287 36.614 19.703 49.262` (matches expected); julianday → `2487256.9570662039 530542.50494388887` | **fixed** (strftime); 2nd julianday matches local sqlite 3.45.1 `…88887`, not the filed 3.55.0 `…83101` |
 | 15 | bgrep | `-S` folds patterns with no literals | `\p{Ll}` 6 lines (rg 4), `\p{Lowercase}` 6, `\P{Ll}` rc 1 / 0 lines (rg 4 lines rc 0), `foo\p{Lu}` 1 line (rg 4) | **still reproduces** |
 | 18 | bmd | list with unterminated HTML opener renders tight | `<ol><li><style>\n\n</li><li>bar</li></ol>` — still tight | **still reproduces** |
+| 13 | btoml | `--tagged` exits 2 on invalid input, toml-test wants 1 | invalid input rc **1**, valid rc 0, stderr `btoml: <stdin>:1:5: expected a value (byte 4)` | **fixed** |
+| 16 | bgrep | `-U --json` one match record spanning lines | 1 match record, `lines.text` = `ab\ncd\n` | **still reproduces** |
+| 17 | bgrep | `-U --vimgrep` extra `:1:1:` row | five rows `<stdin>:1:1:ab` .. `<stdin>:2:3:cd` | **still reproduces** |
+| 29 | bgrep | `--engine auto` on `\b{start}foo` gives nothing | default, auto and hybrid all print `foo` rc 0 | **fixed** |
 
 ## 4. Notes
 

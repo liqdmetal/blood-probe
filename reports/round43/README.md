@@ -99,6 +99,10 @@ Measured on the same 0.0.25 toolchain. [blood-scanner](trials/blood-scanner.md) 
 | 28 bsqlite date rounding | **fixed** — `26.287 36.614 19.703 49.262` |
 | 15 bgrep smart case | **still reproduces** — `\p{Ll}` 6 lines vs rg 4 |
 | 18 bmd loose list raw HTML | **still reproduces** — still tight |
+| 13 btoml tagged exit code | **fixed** — invalid input rc 1 (was 2) |
+| 16 bgrep -U json grouping | **still reproduces** — 1 record spanning 2 lines |
+| 17 bgrep -U vimgrep empty | **still reproduces** — extra `:1:1:` row |
+| 29 bgrep auto named boundary | **fixed** — auto/hybrid now match `foo` |
 
 Package suites stay green: pkg/grammar 136, pkg/git 116, pkg/sketch 40,
 pkg/graph 38 (330 tests, 0 failed). [Full note](issues-recheck.md).
