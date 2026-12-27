@@ -17,7 +17,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 raw/ecosystem.py --baseline reports/round41/ecosystem.json > changes.json
+          python3 raw/ecosystem.py --baseline reports/round42/ecosystem.json > changes.json
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
           from pathlib import Path

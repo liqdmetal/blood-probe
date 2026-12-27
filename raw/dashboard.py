@@ -62,13 +62,13 @@ def build_data():
                        round(stats["median_ns_per_iter"] / 1000, 2),
                        round(stats["p95_ns_per_iter"] / 1000, 2), stats["allocs_per_iter"]])
     community = []
-    for row in read("round41/pilots.json")["components"]:
+    for row in read("round42/pilots.json")["components"]:
         if not row["ok"]:
             raise ValueError("Review community pilot failure before publishing")
-        community.append([row["project"].split("/")[-1], row["component"],
+        community.append([row["project"], row["component"],
                           f"{row['result']['passed']}/{row['expected']}"])
-    version = read("round41/ecosystem.json")["projects"]["context-dot-dev/blood-browser"]["release"].lstrip("v")
-    result = (REPORTS / "round41/browser.txt").read_text(encoding="utf-8").strip()
+    version = read("round42/ecosystem.json")["projects"]["context-dot-dev/blood-browser"]["release"].lstrip("v")
+    result = (REPORTS / "round42/browser.txt").read_text(encoding="utf-8").strip()
     if f"'version': '{version}'" not in result or not result.endswith("PASS Books & pens: 42"):
         raise ValueError("Check the browser fixture before updating the dashboard")
     community.append(["Blood Browser " + version, "MCP order form", "1/1"])

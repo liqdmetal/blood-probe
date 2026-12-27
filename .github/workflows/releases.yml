@@ -30,7 +30,7 @@ jobs:
         id: previous
         with:
           path: .release-complete
-          key: release-v2-${{ env.SOURCE_REV }}-${{ steps.pair.outputs.old_sha }}-${{ steps.pair.outputs.new_sha }}
+          key: release-v3-${{ env.SOURCE_REV }}-${{ steps.pair.outputs.old_sha }}-${{ steps.pair.outputs.new_sha }}
           lookup-only: true
       - name: Check out the fixed comparison source
         if: github.event_name == 'workflow_dispatch' || steps.previous.outputs.cache-hit != 'true'
@@ -59,6 +59,14 @@ jobs:
           path: aws-source
           sparse-checkout: aws
           persist-credentials: false
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch' || steps.previous.outputs.cache-hit != 'true'
+        with:
+          repository: joe307bad/blood
+          ref: 1bbaa6f7c53b054c1f65882162256351fa332a46
+          path: distribution-source
+          sparse-checkout: distribution
+          persist-credentials: false
       - name: Verify release archives and run six packages plus community pilots
         id: run
         if: github.event_name == 'workflow_dispatch' || steps.previous.outputs.cache-hit != 'true'
@@ -79,7 +87,7 @@ jobs:
           python3 raw/release_check.py source old/blood new/blood --revision "$SOURCE_REV" \
             --checkout-std --package html --package xml --package config --package log \
             --package rational --package toml --out results --summary results/summary.json
-          python3 raw/pilots.py motion-source aws-source --blood new/blood --run > results/pilots.json
+          python3 raw/pilots.py motion-source aws-source --distribution distribution-source --blood new/blood --run > results/pilots.json
       - name: Summarize and draft possible regressions
         if: always() && hashFiles('results/matrix.json') != ''
         run: |

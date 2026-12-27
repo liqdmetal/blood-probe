@@ -16,6 +16,8 @@ class DashboardTests(unittest.TestCase):
 
     def test_independent_suites(self):
         data = dashboard.build_data()
+        self.assertIn(["joe307bad/blood", "distribution", "3/3"], data["community"])
+        self.assertIn(["Blood Browser 0.1.5", "MCP order form", "1/1"], data["community"])
         self.assertEqual((data["total"], data["packages"]), (1150, 26))
         self.assertEqual([len(m["rows"]) for m in data["matrices"]], [26, 5, 6])
         self.assertEqual([len(s["rows"]) for s in data["snapshots"]], [6, 2])

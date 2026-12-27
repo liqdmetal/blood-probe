@@ -56,9 +56,9 @@ optional limits for either metric.
 
 ## Community compatibility
 
-[Community results](reports/round41/README.md) cover selected BloodMotion
-and Blood AWS components, plus an offline form exercise with Blood Browser
-0.1.4. [Ecosystem watch](https://github.com/liqdmetal/blood-probe/actions/workflows/ecosystem.yml)
+[Community results](reports/round42/README.md) cover selected BloodMotion
+geometry, Blood AWS queries, container image references and an offline form exercise with Blood Browser
+0.1.5. [Ecosystem watch](https://github.com/liqdmetal/blood-probe/actions/workflows/ecosystem.yml)
 tracks public repository and release changes daily.
 
 Run checks and tests for a **trusted local Blood project** with Python 3.9+

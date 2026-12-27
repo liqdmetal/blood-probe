@@ -1,4 +1,4 @@
-"""Test two reviewed, isolated community components from local Git archives."""
+"""Test reviewed, isolated community components from local Git archives."""
 import argparse
 import json
 import os
@@ -16,6 +16,8 @@ PILOTS = [
      "kilat.geom", ["geom/geom.blood"], 2),
     ("guizmaii-opensource/blood-aws", "e5f2ad37a220b52be5961a78a44206978089747a",
      "aws.jmespath", ["aws/jmespath.blood", "aws/jmespath_tests.blood"], 11),
+    ("joe307bad/blood", "1bbaa6f7c53b054c1f65882162256351fa332a46",
+     "distribution", ["distribution/reference.blood"], 3),
 ]
 
 
@@ -47,6 +49,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("bloodmotion", type=Path)
     cli.add_argument("blood_aws", type=Path)
+    cli.add_argument("--distribution", type=Path, help="Local joe307bad/blood checkout")
     cli.add_argument("--blood", type=Path, required=True)
     cli.add_argument("--run", action="store_true")
     args = cli.parse_args()
@@ -57,8 +60,10 @@ def main():
     for key in ("BLOOD_DB", "BLOOD_STD_STORE"):
         env.pop(key, None)
     version = subprocess.check_output([binary, "--version"], text=True, timeout=10, env=env).strip()
-    rows = [exercise(repo, binary, spec, env)
-            for repo, spec in zip([args.bloodmotion, args.blood_aws], PILOTS)]
+    repos = [args.bloodmotion, args.blood_aws]
+    if args.distribution:
+        repos.append(args.distribution)
+    rows = [exercise(repo, binary, spec, env) for repo, spec in zip(repos, PILOTS)]
     print(json.dumps(dict(compiler=version, platform=f"{platform.system()}-{platform.machine()}",
                           components=rows), indent=2))
     return int(not all(r["ok"] for r in rows))
