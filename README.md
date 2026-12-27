@@ -24,6 +24,12 @@ The [performance dashboard](reports/round34/README.md) compares wall time
 and peak memory on six packages. [Run it locally](raw/performance.md) with
 optional limits for either metric.
 
+## Community compatibility
+
+[Blood Browser](reports/round35/notes.md) passed 316 tests across five
+isolated packages on both releases. The [source comparison](reports/round35/README.md)
+complements the [offline browser exercise](raw/round30/README.md).
+
 ## What we check
 
 - **Correctness.** Compare results against independent implementations. The

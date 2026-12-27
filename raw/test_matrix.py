@@ -3,11 +3,51 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from matrix import PACKAGES, stage, verdict
+from matrix import BROWSER_DEPS, PACKAGES, XML_REVISION, check_browser_xml, stage, verdict
 from matrix_report import change, markdown, needs_review
 
 
 class MatrixTests(unittest.TestCase):
+    def test_browser_css_stages_html_without_editing_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ["css", *BROWSER_DEPS["css"]]:
+                path = root / "pkg" / name
+                path.mkdir(parents=True)
+                (path / "package.blood").touch()
+            html = Path("pkg/html/package.blood")
+            dep = 'Dep { name: "xml", source: .Blood }'
+            (root / html).write_text(dep)
+            dest = root / "out"
+            dest.mkdir()
+            stage(root, "css", dest, browser=True)
+            self.assertEqual((root / html).read_text(), dep)
+            self.assertEqual((dest / html).read_text(), 'Dep { name: "xml" }')
+            self.assertEqual({p.name for p in (dest / "pkg").iterdir()},
+                             {"css", "base", "dom", "html", "xml"})
+
+    def test_browser_rejects_changed_dependency(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lock = root / "package.lock"
+            lock.write_text('LockedDep { name: "xml" commit: "unknown" }')
+            with self.assertRaisesRegex(ValueError, "lock entry"):
+                check_browser_xml(root)
+            lock.write_text(f'LockedDep {{ name: "xml" commit: "{XML_REVISION}" }}')
+            (root / "pkg/xml").mkdir(parents=True)
+            (root / "pkg/xml/package.blood").write_text("changed")
+            with self.assertRaisesRegex(ValueError, "Stage pkg/xml"):
+                check_browser_xml(root)
+
+    def test_browser_snapshot(self):
+        base = Path(__file__).resolve().parents[1] / "reports/round35"
+        data = json.loads((base / "matrix.json").read_text())
+        self.assertEqual(data["local_xml_revision"], XML_REVISION)
+        self.assertEqual([r["package"] for r in data["packages"]], list(BROWSER_DEPS))
+        for side in ("baseline", "candidate"):
+            self.assertEqual(sum(r[side]["passed"] for r in data["packages"]), 316)
+        self.assertEqual(markdown(data), (base / "README.md").read_text(encoding="utf-8"))
+
     def test_exit_and_summary_must_agree(self):
         ok = "ok listed=0 picked=3 executed=3 passed=3 failed=0 skipped=0 refused=0"
         self.assertEqual(verdict(0, ok), {"status": "pass", "passed": 3})
