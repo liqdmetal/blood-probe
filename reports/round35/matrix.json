@@ -1,0 +1,74 @@
+{
+  "project": "blood-browser",
+  "revision": "7de0bf2d81da4c5505af7010505c4ca4ab850599",
+  "platform": "Linux-x86_64",
+  "std": "bundled",
+  "tools": [
+    {
+      "version": "blood 0.0.23 (#304e45c1, store vintage #ce5d0f30)",
+      "sha256": "94a976eface5c6d2aa6e47ecc67791e0efbd041c6cc01b56c430428855e3d654"
+    },
+    {
+      "version": "blood 0.0.24 (store vintage #e480e909)",
+      "sha256": "d3a0e24a5fc91c127fc4adf8ea4be7aa233795ffec217e6ed886522de62c35c9"
+    }
+  ],
+  "packages": [
+    {
+      "package": "base",
+      "baseline": {
+        "status": "pass",
+        "passed": 3
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 3
+      }
+    },
+    {
+      "package": "dom",
+      "baseline": {
+        "status": "pass",
+        "passed": 10
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 10
+      }
+    },
+    {
+      "package": "unorm",
+      "baseline": {
+        "status": "pass",
+        "passed": 4
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 4
+      }
+    },
+    {
+      "package": "html",
+      "baseline": {
+        "status": "pass",
+        "passed": 33
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 33
+      }
+    },
+    {
+      "package": "css",
+      "baseline": {
+        "status": "pass",
+        "passed": 266
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 266
+      }
+    }
+  ],
+  "local_xml_revision": "37743b769c9addf5c6ed0357caede6d6e8979992"
+}

@@ -28,11 +28,15 @@ def markdown(data):
     if not rows or len({r["package"] for r in rows}) != len(rows):
         raise ValueError("Empty or duplicate package list")
     library = "the checkout standard library" if data.get("std") == "checkout" else "each compiler's bundled standard library"
-    lines = ["# Blood toolchain comparison", "",
+    title = "Blood Browser package comparison" if data.get("project") == "blood-browser" else "Blood toolchain comparison"
+    lines = [f"# {title}", "",
              f"Source `{data['revision']}` on {data['platform']}.", "",
              f"Each package runs in isolation against {library}. "
              "Numbers count passing tests in fully passing packages only. "
              "A change in count calls for inspection because test identities can differ.", ""]
+    if "local_xml_revision" in data:
+        lines.extend([f"HTML uses a local copy of XML at `{data['local_xml_revision']}` "
+                      "in the temporary workspace. This tests selected packages only.", ""])
     for key, tool in zip(("baseline", "candidate"), data["tools"]):
         passed = [row[key]["passed"] for row in rows if row[key]["status"] == "pass"]
         lines.append(f"- **{key.title()}** · {tool['version']} · {len(passed)}/{len(rows)} "
