@@ -104,6 +104,8 @@ Measured on the same 0.0.25 toolchain. [blood-scanner](trials/blood-scanner.md) 
 | 16 bgrep -U json grouping | **still reproduces** — 1 record spanning 2 lines |
 | 17 bgrep -U vimgrep empty | **still reproduces** — extra `:1:1:` row |
 | 29 bgrep auto named boundary | **fixed** — auto/hybrid now match `foo` |
+| 24 yaml anchored flow key | **fixed** — parses, alias resolves |
+| 25 yaml property without space | **fixed** — all five now refused |
 
 Package suites stay green: pkg/grammar 136, pkg/git 116, pkg/sketch 40,
 pkg/graph 38 (330 tests, 0 failed). [Full note](issues-recheck.md).
