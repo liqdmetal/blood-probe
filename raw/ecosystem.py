@@ -8,7 +8,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 PROJECTS = ("anomalyco/blood", "context-dot-dev/blood-browser", "bikinmotion/bloodmotion",
-            "guizmaii-opensource/blood-aws", "ngmisl/awesome-blood")
+            "guizmaii-opensource/blood-aws", "ngmisl/awesome-blood", "joe307bad/blood")
 SEARCH = "/search/repositories?q=%22Blood+language%22+in:description+fork:false&sort=updated&per_page=50"
 
 

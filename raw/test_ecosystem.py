@@ -30,7 +30,7 @@ class EcosystemTests(unittest.TestCase):
         self.assertEqual(ecosystem.collect(fetch, after)["changes"], [])
 
     def test_published_pilots_match_pinned_sources(self):
-        rows = json.loads((REPORTS / "pilots.json").read_text())["components"]
+        rows = json.loads((ROOT / "reports/round42/pilots.json").read_text())["components"]
         self.assertEqual(len(rows), len(PILOTS))
         workflow = (ROOT / ".github/workflows/releases.yml").read_text(encoding="utf-8")
         for row, (project, rev, name, files, count) in zip(rows, PILOTS):

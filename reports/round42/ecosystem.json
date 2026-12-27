@@ -1,0 +1,82 @@
+{
+  "projects": {
+    "anomalyco/blood": {
+      "head": "96a6061d484be7375422f95b600626e37f3bd6ec",
+      "committed": "2026-12-27T05:23:54Z",
+      "release": "v0.0.24"
+    },
+    "context-dot-dev/blood-browser": {
+      "head": "5938ce2f0c7ede6616863f2567e388b33a0cc231",
+      "committed": "2026-12-27T05:40:57Z",
+      "release": "v0.1.5"
+    },
+    "bikinmotion/bloodmotion": {
+      "head": "02ad551d276540b3244350610199d12f21780ee2",
+      "committed": "2026-12-27T02:38:11Z",
+      "release": "v0.2.1"
+    },
+    "guizmaii-opensource/blood-aws": {
+      "head": "e5f2ad37a220b52be5961a78a44206978089747a",
+      "committed": "2026-12-27T05:19:51Z",
+      "release": "v1.0.0"
+    },
+    "ngmisl/awesome-blood": {
+      "head": "eb313a94ae6dd0bcd9974d07e0b1050fb66a09c9",
+      "committed": "2026-12-26T17:06:54Z",
+      "release": null
+    },
+    "joe307bad/blood": {
+      "head": "1bbaa6f7c53b054c1f65882162256351fa332a46",
+      "committed": "2026-12-27T05:40:34Z",
+      "release": "v0.0.2"
+    }
+  },
+  "candidates": [
+    "JayJamieson/spark",
+    "JellyPork/blood-socketio",
+    "LogicIncZo/upiqr-blood",
+    "PlantControl/controlsys-blood",
+    "R3DIANCE/blood-ecs",
+    "R3DIANCE/cells",
+    "R3DIANCE/exudate",
+    "ShareX/ShareX-Blood",
+    "TechDev009/blood-plasma",
+    "WillCraig/blood-zed",
+    "aewing/monaco-blood",
+    "amrelhusseiny/openttd-blood",
+    "andynu/blood-brick",
+    "appsyslab/bloodnote",
+    "bbarker/ichor",
+    "blood-grimoire/grimoire",
+    "build-on-blood/guardian-tools",
+    "bwplotka/benchfmt.blood",
+    "consolelabs/bloodbank",
+    "ebastos/blood-procnet",
+    "emberet/blood-solana",
+    "euskadi31/blood-resp",
+    "fernandezja/blood-experiments",
+    "gamenerds/blood-numerics",
+    "gothammm/bloodwork",
+    "inertia026/blood-writer",
+    "jasontally/blood-esp32-demo",
+    "jonnyzzz/ij-blood",
+    "jonstuebe/bloodtorch",
+    "juhp/blood-fedora",
+    "kingstudiodev/kingkitblood",
+    "liqdmetal/blood-probe",
+    "michidk/clot",
+    "msalexms/blood-highlight",
+    "onurceri/bloodier",
+    "phil65/acp-blood",
+    "phil65/mcp-blood",
+    "philippdubach/writer-blood",
+    "ptapayan9/copy-me-copy-you",
+    "rizperdana/bloodydocs",
+    "sigmaSd/blood-repl",
+    "tejasnafde/bloodpad",
+    "tejasnafde/bloodscene",
+    "tthayer/blood-gui-framework",
+    "veschin/bloodmacs",
+    "vultisig/vulti-blood"
+  ]
+}
