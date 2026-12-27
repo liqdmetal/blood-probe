@@ -89,10 +89,16 @@ Measured on the same 0.0.25 toolchain. [blood-scanner](trials/blood-scanner.md) 
 
 | Issue | Result |
 |---|---|
-| 03 bjq global empty match | **fixed** — all five repros now match jq 1.8.2 |
+| 03 bjq global empty match | **fixed** — all five repros now match jq |
 | 05 bjq walk eager (object) | **fixed** — `{"a":5}` rc 0, same as jq |
 | 06 bjq short datetime arrays | **still reproduces** — rc 5 |
 | 07 bjq empty strftime format | **still reproduces** — rc 5 |
+| 22 bawk2 missing field compare | **still reproduces** — `1 1 1 0 1 1` vs gawk `0 0 0 1 1 1` |
+| 26 bsqlite negative zero | **fixed** — `0 integer`, matches sqlite |
+| 27 bsqlite FTS5 empty phrase | **fixed** — `r 1`, `s 1` |
+| 28 bsqlite date rounding | **fixed** — `26.287 36.614 19.703 49.262` |
+| 15 bgrep smart case | **still reproduces** — `\p{Ll}` 6 lines vs rg 4 |
+| 18 bmd loose list raw HTML | **still reproduces** — still tight |
 
 Package suites stay green: pkg/grammar 136, pkg/git 116, pkg/sketch 40,
 pkg/graph 38 (330 tests, 0 failed). [Full note](issues-recheck.md).
