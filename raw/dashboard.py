@@ -30,9 +30,6 @@ def build_data():
                           ("round35", "Blood Browser · isolated packages"),
                           ("round37/gate37", "Blood · checkout library")]:
         data = read(folder + "/matrix.json")
-        if folder == "round33":
-            # The original run predates this field. See round33/notes.md.
-            data.setdefault("std", "bundled")
         validate(data, folder)
         rows = []
         for row in data["packages"]:

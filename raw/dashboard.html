@@ -27,7 +27,7 @@
 <p id="count" class="count" aria-live="polite"></p>
 <div class="scroll"><table><thead><tr><th>Package</th><th id="old"></th><th id="new"></th><th>Result</th></tr></thead><tbody id="rows"></tbody></table></div>
 <button id="more" class="more">Show all packages</button>
-<p class="foot">Numbers count tests in fully passing packages. Each comparison has its own source and library setup. Counts across reports overlap. <a id="matrixLink">Read the comparison</a></p></section>
+<p class="foot">Numbers count tests in fully passing packages. Each comparison has its own source and library setup. Counts across reports overlap. <a id="matrixLink">Read the comparison</a> · <a data-report="coverage.md">All package snapshots</a></p></section>
 </main>
 <footer class="flex"><span>Reviewed snapshots · Linux x86-64</span><div class="controls"><a href="https://github.com/liqdmetal/blood-probe/actions/workflows/releases.yml">Release checks</a><a href="https://github.com/liqdmetal/blood-probe/issues/new?template=workload.md">Suggest a workload</a></div></footer>
 <script>
@@ -86,7 +86,11 @@ function table(){
   const m=data.matrices[$("matrix").value];
   const query=$("search").value.trim().toLowerCase();
   const rows=m.rows.filter(r=>r[0].includes(query)&&(!changed||r[3]!=="same count"));
-  $("source").textContent=m.platform+" · Source "+m.revision+" · "+m.rows.length+" packages";
+  const coverage=m.versions.map((version,i)=>{
+    const passed=m.rows.filter(r=>typeof r[i+1]==="number").length;
+    return version+" passed "+passed+"/"+m.rows.length+" packages";
+  });
+  $("source").textContent=m.platform+" · Source "+m.revision+" · "+coverage.join(" · ");
   $("matrixLink").href=report+m.folder+"/README.md";
   $("old").textContent=m.versions[0];
   $("new").textContent=m.versions[1];

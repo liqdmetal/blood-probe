@@ -20,6 +20,10 @@ python3 raw/triage.py reports/round38/original38/matrix.json --verify-fix report
 
 ## Package coverage
 
+[Browse all package snapshots](reports/coverage.md) by project, compiler,
+source revision and standard library. Regenerate the index from the repository
+root with `python3 raw/coverage_index.py --published --out reports/coverage.md`.
+
 **1,150 tests passed across 26 packages** on the
 [tested fork revision](https://github.com/liqdmetal/blood/tree/529e10f2d078734694b07af1b0851c4925daae64)
 with Blood 0.0.24 on Linux x86-64. This total includes Blood's package tests
