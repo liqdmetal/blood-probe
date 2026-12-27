@@ -63,6 +63,9 @@ def stage(src, name, work, checkout_std=False, browser=False):
 
 def verdict(status, text):
     lines = [line for line in text.splitlines() if line.startswith(("ok listed=", "listed="))]
+    # Failed commands omit the "ok" prefix. Parse their counts for diagnostics only.
+    if status and len(lines) == 1 and lines[0].startswith("listed="):
+        lines[0] = "ok " + lines[0]
     match = SUMMARY.fullmatch(lines[0]) if len(lines) == 1 else None
     if status == 0 and match:
         picked, executed, passed, failed, skipped, refused = map(int, match.groups())
@@ -72,7 +75,12 @@ def verdict(status, text):
         return {"status": "timeout"}
     if status and "[load] rejected" in text:
         return {"status": "load error"}
-    return {"status": "error" if status else "invalid summary"}
+    result = {"status": "error" if status else "invalid summary"}
+    if status and match:
+        picked, executed, passed, failed, skipped, refused = map(int, match.groups())
+        if picked == executed + skipped + refused and executed == passed + failed and (failed or skipped or refused):
+            result.update(picked=picked, passed=passed, failed=failed, skipped=skipped, refused=refused)
+    return result
 
 
 def run(binary, src, name, env, log, timeout, browser=False):

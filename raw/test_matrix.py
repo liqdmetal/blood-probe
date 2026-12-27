@@ -8,6 +8,14 @@ from matrix_report import change, markdown, needs_review
 
 
 class MatrixTests(unittest.TestCase):
+    def test_partial_counts_are_diagnostics_only(self):
+        line = "listed=0 picked=62 executed=43 passed=43 failed=0 skipped=0 refused=19"
+        self.assertEqual(verdict(1, line), dict(status="error", picked=62, passed=43,
+                                               failed=0, skipped=0, refused=19))
+        self.assertEqual(verdict(0, line), {"status": "invalid summary"})
+        self.assertEqual(verdict(1, line.replace("62", "61")), {"status": "error"})
+        self.assertEqual(verdict(124, line), {"status": "timeout"})
+
     def test_browser_css_stages_html_without_editing_source(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
