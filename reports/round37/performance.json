@@ -1,0 +1,127 @@
+{
+  "revision": "f41f0892ae35ed200cbb8bbc991033278bd949d3",
+  "platform": "Linux-x86_64",
+  "tools": [
+    {
+      "version": "blood 0.0.23 (#304e45c1, store vintage #ce5d0f30)",
+      "sha256": "94a976eface5c6d2aa6e47ecc67791e0efbd041c6cc01b56c430428855e3d654"
+    },
+    {
+      "version": "blood 0.0.24 (store vintage #e480e909)",
+      "sha256": "d3a0e24a5fc91c127fc4adf8ea4be7aa233795ffec217e6ed886522de62c35c9"
+    }
+  ],
+  "std": "checkout",
+  "packages": [
+    {
+      "package": "html",
+      "baseline": [
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 3956.851,
+          "peak_kib": 918468
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 3560.041,
+          "peak_kib": 887344
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 3472.697,
+          "peak_kib": 976972
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 3099.591,
+          "peak_kib": 912640
+        }
+      ],
+      "candidate": [
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 3992.571,
+          "peak_kib": 928548
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 3912.326,
+          "peak_kib": 896428
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 4001.687,
+          "peak_kib": 890732
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 3328.885,
+          "peak_kib": 879864
+        }
+      ]
+    },
+    {
+      "package": "xml",
+      "baseline": [
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1357.992,
+          "peak_kib": 626016
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1291.808,
+          "peak_kib": 650576
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1248.616,
+          "peak_kib": 652276
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1337.811,
+          "peak_kib": 708596
+        }
+      ],
+      "candidate": [
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1553.405,
+          "peak_kib": 720376
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 2485.741,
+          "peak_kib": 685824
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1460.1,
+          "peak_kib": 663332
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1497.581,
+          "peak_kib": 718292
+        }
+      ]
+    }
+  ]
+}

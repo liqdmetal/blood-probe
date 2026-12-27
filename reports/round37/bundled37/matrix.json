@@ -1,0 +1,27 @@
+{
+  "project": "blood",
+  "revision": "f41f0892ae35ed200cbb8bbc991033278bd949d3",
+  "platform": "Linux-x86_64",
+  "std": "bundled",
+  "tools": [
+    {
+      "version": "blood 0.0.23 (#304e45c1, store vintage #ce5d0f30)",
+      "sha256": "94a976eface5c6d2aa6e47ecc67791e0efbd041c6cc01b56c430428855e3d654"
+    },
+    {
+      "version": "blood 0.0.24 (store vintage #e480e909)",
+      "sha256": "d3a0e24a5fc91c127fc4adf8ea4be7aa233795ffec217e6ed886522de62c35c9"
+    }
+  ],
+  "packages": [
+    {
+      "package": "rational",
+      "baseline": {
+        "status": "error"
+      },
+      "candidate": {
+        "status": "error"
+      }
+    }
+  ]
+}

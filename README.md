@@ -14,6 +14,10 @@ and our probes. The browser check runs separately.
 
 ## Which Blood release works with this source?
 
+[Run a local release check](reports/round37/README.md) to get a JSON
+summary and an exit code for automation. The [performance history](reports/round37/history.md)
+shows repeated HTML and XML measurements alongside the original run.
+
 [Compare 0.0.23 and 0.0.24](reports/round33/notes.md) across 26 isolated
 packages. Switching standard libraries exposed a CLI ownership issue and
 explained why seven rational tests could not run with either bundled library.
