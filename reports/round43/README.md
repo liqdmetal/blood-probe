@@ -84,6 +84,19 @@ counted outside the 26-package matrix above.
 Measured on the same 0.0.25 toolchain. [blood-scanner](trials/blood-scanner.md) ·
 [BloodDB](trials/blooddb.md).
 
+
+## Filed issues re-checked on 0.0.25
+
+| Issue | Result |
+|---|---|
+| 03 bjq global empty match | **fixed** — all five repros now match jq 1.8.2 |
+| 05 bjq walk eager (object) | **fixed** — `{"a":5}` rc 0, same as jq |
+| 06 bjq short datetime arrays | **still reproduces** — rc 5 |
+| 07 bjq empty strftime format | **still reproduces** — rc 5 |
+
+Package suites stay green: pkg/grammar 136, pkg/git 116, pkg/sketch 40,
+pkg/graph 38 (330 tests, 0 failed). [Full note](issues-recheck.md).
+
 ## What this does and does not say
 
 - It says 0.0.25 compiles and runs every packaged library with the checkout
