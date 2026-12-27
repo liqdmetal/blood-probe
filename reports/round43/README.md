@@ -1,8 +1,8 @@
 # Round 43 — Blood 0.0.25 release check
 
 First measurement of **Blood 0.0.25** (published 2026-12-27 06:47 UTC, tag
-`427981f4d5a53da52eaa1f70b75170bd23c2de46`), the first release since our
-0.0.19 sweep and the first after the 0.0.23 -> 0.0.24 coverage matrix.
+`427981f4d5a53da52eaa1f70b75170bd23c2de46`), the first release after our
+0.0.23 -> 0.0.24 coverage matrix.
 
 Read-only. Nothing pushed. Source tree: the GitHub tag archive for v0.0.25
 (`codeload.github.com/anomalyco/blood/tar.gz/refs/tags/v0.0.25`, 91 `pkg`
@@ -19,53 +19,63 @@ commit itself.
 The 0.0.25 linux-x86_64 archive (`blood-0.0.25-linux-x86_64.tar.gz`, 140,098,080
 bytes) matched its published GitHub digest
 `0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84` before the
-compiler was run. Both binaries are the store vintage #e480e909 build. The
+compiler was run. Both binaries are the store vintage #e480e909 build; the
 0.0.24 baseline is the same binary the 0.0.23 -> 0.0.24 gate used.
 
-## Result
-
-Command (from the probe root, `--checkout-std`, six isolated packages):
+## Result — all 26 packages, 1,081 tests, no change
 
 ```sh
 python3 raw/matrix.py /tmp/blood-src-0.0.25 \
   /tmp/blood-0.0.24/blood /tmp/blood-0.0.25/blood \
   --revision 427981f4d5a53da52eaa1f70b75170bd23c2de46 \
-  --out gate43 --checkout-std --timeout 240 \
-  --package config --package html --package log \
-  --package rational --package toml --package xml
+  --out matrix --checkout-std --timeout 300
 ```
 
-Both compilers: **6/6 packages, 382 passing tests, 0 failed, exit 0.**
+| | packages | passing tests | exit |
+|---|---:|---:|---:|
+| blood 0.0.24 | 26/26 | 1,081 | 0 |
+| blood 0.0.25 | 26/26 | 1,081 | 0 |
 
-| Package | 0.0.24 | 0.0.25 | Result |
-|---|---:|---:|---|
-| config | 60 | 60 | same count |
-| html | 138 | 138 | same count |
-| log | 65 | 65 | same count |
-| rational | 18 | 18 | same count |
-| toml | 79 | 79 | same count |
-| xml | 22 | 22 | same count |
+Every package identical in status and count:
 
-[Machine-readable results and compiler hashes](gate43/matrix.json).
+| Package | 0.0.24 | 0.0.25 | Package | 0.0.24 | 0.0.25 |
+|---|---:|---:|---|---:|---:|
+| arrow | 41 | 41 | metrics | 34 | 34 |
+| bitmap | 25 | 25 | motion | 37 | 37 |
+| blas | 8 | 8 | msgpack | 59 | 59 |
+| cache | 77 | 77 | noise | 33 | 33 |
+| cbor | 48 | 48 | pool | 17 | 17 |
+| color | 37 | 37 | ratelimit | 47 | 47 |
+| config | 60 | 60 | rational | 18 | 18 |
+| decimal | 14 | 14 | semver | 13 | 13 |
+| fuzzy | 20 | 20 | sketch | 40 | 40 |
+| graph | 38 | 38 | timeline | 33 | 33 |
+| html | 138 | 138 | toml | 79 | 79 |
+| log | 65 | 65 | trie | 38 | 38 |
+| math | 40 | 40 | xml | 22 | 22 |
+
+[Machine-readable results and compiler hashes](matrix.json) ·
+[generated table](matrix-README.md) ·
+[six-package gate subset](gate43/README.md).
 
 ## What this does and does not say
 
-- It says 0.0.25 compiles and runs the six gate packages with the checkout
-  standard library exactly as 0.0.24 did, with no count change on any package.
-- **Do not compare the per-package counts to round41.** Round 41 ran a pinned
-  fork revision and reported 396 tests (config 62, html 139, log 69, rational
-  21, toml 82, xml 23). This run compiles the v0.0.25 tag's own source, whose
-  test files differ by six tests. The 382-vs-396 difference is the source tree,
-  not the compiler: both arms of this run see the same tree.
-- Only these six packages were run. The other 20 of 26 and the three never
-  probed apps (`bterm`, `blood-sd`, `blood-loc`) are still unmeasured on 0.0.25.
-- The 55 filed issues in `issues/` were not re-run against 0.0.25 in this
-  round; the release notes say five regressions were fixed (loop-body
+- It says 0.0.25 compiles and runs every packaged library with the checkout
+  standard library exactly as 0.0.24 did: same status, same counts, 1,081
+  tests, exit 0.
+- **It does not prove the compiler is bug-free** — only that nothing in this
+  test corpus moved. The release notes claim five regression fixes (loop-body
   `view_escapes` #8147, cold-check speed #8148, `test_caps` for `test_deps`
-  derives #8143, LLVM/ThinLTO cold trap-section globals #8352).
+  derives #8143, LLVM/ThinLTO cold trap-section globals #8352); those paths may
+  not be covered by these 26 packages.
+- Counts are not comparable with round41 (396 tests on six packages): that run
+  compiled a pinned fork revision, this one the tag's own source. Both arms
+  here see the same tree, so the comparison is internally fair.
+- Not run on 0.0.25: the 55 filed issues in `issues/`, and the three apps never
+  probed at all — `bterm`, `blood-sd`, `blood-loc`.
 
 ## Next
 
-1. Full 26-package matrix on 0.0.25 (omit the `--package` flags).
-2. Re-run the `raw/*.py` differential probes against 0.0.25 for the 55 issues.
-3. Probe `bterm`, `blood-sd`, `blood-loc` — the three apps never probed.
+1. Re-run the `raw/*.py` differential probes against 0.0.25 for the 55 issues.
+2. Probe `bterm`, `blood-sd`, `blood-loc` on 0.0.25.
+3. Re-run the community pilots (BloodMotion, Blood AWS, Blood Browser) on 0.0.25.

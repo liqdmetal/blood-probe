@@ -138,6 +138,41 @@ Coverage counts fully passing packages within each snapshot. Parentheses show pa
 | toml | pass (79) | pass (79) |
 | xml | pass (22) | pass (22) |
 
+### [round43](round43/matrix.json) · `427981f4d5a53da52eaa1f70b75170bd23c2de46` · Linux-x86_64 · checkout standard library
+
+- Baseline compiler: blood 0.0.24 (store vintage #e480e909)
+- Candidate compiler: blood 0.0.25 (store vintage #e480e909)
+- Package coverage: baseline 26/26 packages · candidate 26/26 packages
+
+| Package | Baseline | Candidate |
+|---|---:|---:|
+| arrow | pass (41) | pass (41) |
+| bitmap | pass (25) | pass (25) |
+| blas | pass (8) | pass (8) |
+| cache | pass (77) | pass (77) |
+| cbor | pass (48) | pass (48) |
+| color | pass (37) | pass (37) |
+| config | pass (60) | pass (60) |
+| decimal | pass (14) | pass (14) |
+| fuzzy | pass (20) | pass (20) |
+| graph | pass (38) | pass (38) |
+| html | pass (138) | pass (138) |
+| log | pass (65) | pass (65) |
+| math | pass (40) | pass (40) |
+| metrics | pass (34) | pass (34) |
+| motion | pass (37) | pass (37) |
+| msgpack | pass (59) | pass (59) |
+| noise | pass (33) | pass (33) |
+| pool | pass (17) | pass (17) |
+| ratelimit | pass (47) | pass (47) |
+| rational | pass (18) | pass (18) |
+| semver | pass (13) | pass (13) |
+| sketch | pass (40) | pass (40) |
+| timeline | pass (33) | pass (33) |
+| toml | pass (79) | pass (79) |
+| trie | pass (38) | pass (38) |
+| xml | pass (22) | pass (22) |
+
 ## blood-browser
 
 ### [round35](round35/matrix.json) · `7de0bf2d81da4c5505af7010505c4ca4ab850599` · Linux-x86_64 · bundled standard library
