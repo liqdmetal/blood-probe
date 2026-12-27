@@ -1,0 +1,211 @@
+{
+ "repo": "https://github.com/hashgraph-online/blood-scanner",
+ "commit": "2101f9558416a3fde13382c2c1dcf03b35520827",
+ "commit_date": "2026-12-27T21:06:16+00:00",
+ "version": "0.11.0",
+ "licence": "Apache-2.0",
+ "licence_file": "LICENSE",
+ "stars": 52,
+ "compiler": "blood 0.0.25 (store vintage #e480e909)",
+ "build": {
+  "status": "built",
+  "command": "cd /tmp/blood-scanner && /tmp/blood-0.0.25/blood pkg fetch && /tmp/blood-0.0.25/blood build blood_scanner_cli.main --release -o ./blood-scanner",
+  "fetch_output": "pkg: 3 verified dependencies",
+  "build_output": "ok: built blood_scanner_cli.main -> ./blood-scanner",
+  "exit_code": 0,
+  "binary_bytes": 2712808,
+  "version_output": "0.11.0",
+  "own_tests": {
+   "command": "cd /tmp/blood-scanner && /tmp/blood-0.0.25/blood test",
+   "exit_code": 0,
+   "picked": 259,
+   "passed": 259,
+   "failed": 0,
+   "skipped": 0
+  }
+ },
+ "jlog": {
+  "path": "/mnt/c/V52Lab/blood-test/jlog",
+  "main_blood_lines": 141,
+  "scanner": {
+   "command": "cd /tmp/blood-scanner && ./blood-scanner scan --format json --output /tmp/jlog-scan.json /mnt/c/V52Lab/blood-test/jlog",
+   "exit_code": 0,
+   "score": 77,
+   "grade": "C",
+   "gate": "clear",
+   "confidence": "high",
+   "files_checked": 2,
+   "files_seen": 2,
+   "findings_count": 5,
+   "severity_counts": {
+    "medium": 2,
+    "low": 3,
+    "critical": 0,
+    "high": 0,
+    "info": 0
+   },
+   "sample": [
+    {
+     "severity": "medium",
+     "rule": "BLOOD_STORE_NOT_IGNORED",
+     "file": ".gitignore",
+     "line": null,
+     "message": "No `.gitignore` entry for `.blood/`."
+    },
+    {
+     "severity": "medium",
+     "rule": "TOOLCHAIN_UNPINNED",
+     "file": "package.blood",
+     "line": null,
+     "message": "No `toolchain` is set."
+    },
+    {
+     "severity": "low",
+     "rule": "LICENSE_MISSING",
+     "file": "LICENSE",
+     "line": null,
+     "message": "No licence file in the project folder."
+    },
+    {
+     "severity": "low",
+     "rule": "README_MISSING",
+     "file": "README.md",
+     "line": null,
+     "message": "No README in the project folder."
+    },
+    {
+     "severity": "low",
+     "rule": "SECURITY_MD_MISSING",
+     "file": "SECURITY.md",
+     "line": null,
+     "message": "No SECURITY.md in the project, `.github` or `docs` folder."
+    }
+   ],
+   "findings_in_main_blood": 0
+  },
+  "blood_lint": {
+   "command": "cd /tmp/blood-src-0.0.25 && /tmp/blood-0.0.25/blood lint /mnt/c/V52Lab/blood-test/jlog",
+   "exit_code": 0,
+   "output_bytes": 0,
+   "findings_count": 0
+  }
+ },
+ "apps": {
+  "path": "/tmp/blood-src-0.0.25/apps",
+  "files_on_disk": 594,
+  "blood_files": 535,
+  "scanner": {
+   "command": "cd /tmp/blood-scanner && ./blood-scanner scan --format json --output /tmp/apps-scan.json /tmp/blood-src-0.0.25/apps",
+   "exit_code": 0,
+   "score": 61,
+   "grade": "D",
+   "gate": "clear",
+   "confidence": "high",
+   "files_seen": 594,
+   "files_checked": 593,
+   "files_skipped": 1,
+   "coverage_percent": 99,
+   "findings_count": 1937,
+   "severity_counts": {
+    "critical": 0,
+    "high": 0,
+    "medium": 929,
+    "low": 1008,
+    "info": 0
+   },
+   "by_rule": {
+    "LIBC_BYPASS": 1547,
+    "UNAUDITED_CRYPTO_USE": 144,
+    "PROCESS_EXEC": 108,
+    "SHELL_WRAPPER": 82,
+    "TOOLCHAIN_UNPINNED": 24,
+    "FFI_SELF": 17,
+    "FFI_DEP": 11,
+    "BLOOD_STORE_NOT_IGNORED": 1
+   },
+   "sample": [
+    {
+     "severity": "medium",
+     "rule": "UNAUDITED_CRYPTO_USE",
+     "file": "bawk2/array.blood",
+     "line": 69,
+     "message": "Uses `std.crypto`."
+    },
+    {
+     "severity": "medium",
+     "rule": "UNAUDITED_CRYPTO_USE",
+     "file": "bawk2/array.blood",
+     "line": 92,
+     "message": "Uses `std.crypto`."
+    },
+    {
+     "severity": "medium",
+     "rule": "UNAUDITED_CRYPTO_USE",
+     "file": "bawk2/array.blood",
+     "line": 413,
+     "message": "Uses `std.crypto`."
+    },
+    {
+     "severity": "medium",
+     "rule": "UNAUDITED_CRYPTO_USE",
+     "file": "bawk2/array.blood",
+     "line": 456,
+     "message": "Uses `std.crypto`."
+    },
+    {
+     "severity": "medium",
+     "rule": "UNAUDITED_CRYPTO_USE",
+     "file": "bawk2/array.blood",
+     "line": 497,
+     "message": "Uses `std.crypto`."
+    }
+   ]
+  },
+  "blood_lint": {
+   "command": "cd /tmp/blood-src-0.0.25 && /tmp/blood-0.0.25/blood lint apps",
+   "exit_code": 0,
+   "output_lines": 1399,
+   "warnings": 47,
+   "advice": 1352,
+   "findings_count": 1399,
+   "files_with_findings": 168,
+   "top_rules": {
+    "needless_clone": 906,
+    "banned_knob_name": 273,
+    "unwired_export": 34,
+    "unmarked_copy": 32,
+    "manual_for_else": 32,
+    "large_copy_struct": 28
+   },
+   "sample": [
+    {
+     "file": "apps/bawk2/array.blood",
+     "line": 988,
+     "column": 1,
+     "level": "warning",
+     "rule": "unwired_export"
+    },
+    {
+     "file": "apps/bawk2/fmt.blood",
+     "line": 66,
+     "column": 1,
+     "level": "warning",
+     "rule": "unwired_export"
+    },
+    {
+     "file": "apps/bterm/transport.blood",
+     "line": 560,
+     "column": 88,
+     "level": "warning",
+     "rule": "silent_catch"
+    }
+   ]
+  }
+ },
+ "verdict": "watch",
+ "notes": [
+  "Scanner counts security/FFI annotations; blood lint counts style/ownership. Different signals, neither subsumes the other.",
+  "80% of scanner apps findings are one rule (LIBC_BYPASS, 1547 of 1937).",
+  "jlog: scanner 5 (all project hygiene), blood lint 0."
+ ]
+}

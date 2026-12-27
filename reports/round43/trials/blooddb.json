@@ -1,0 +1,51 @@
+{
+  "repo": "https://github.com/0xkernveil/BloodDB",
+  "commit": "809feab239cf4e5713c80909504f40f3a844f316",
+  "licence": "MIT",
+  "build": {
+    "status": "pass",
+    "command": "cd /tmp/blooddb && make build BLOOD=/tmp/blood-0.0.25/blood",
+    "output": "ok: built blooddb.main -> ./build/compile.hRdUAo/blooddb",
+    "time_s": 8.974,
+    "binary": "build/blooddb (1270136 bytes)"
+  },
+  "tests": {
+    "status": "fail",
+    "command": "cd /tmp/blooddb && make test BLOOD=/tmp/blood-0.0.25/blood",
+    "blood_native": {
+      "picked": 31,
+      "executed": 31,
+      "passed": 31,
+      "failed": 0,
+      "skipped": 0,
+      "refused": 0,
+      "line": "ok listed=0 picked=31 executed=31 passed=31 failed=0 skipped=0 refused=0"
+    },
+    "python_discovery": {
+      "picked": 150,
+      "passed": 149,
+      "failed": 1,
+      "skipped": 17,
+      "line": "Ran 150 tests in 59.930s / FAILED (failures=1, skipped=17)",
+      "failure": "test_non_contention_io_errors_are_not_retried: AssertionError: 0 != 1"
+    },
+    "differential_conformance": "did not run (make stopped at Python discovery; 3 seeds x 1000 steps)"
+  },
+  "smoke": {
+    "create": true,
+    "write": true,
+    "read": true,
+    "commit": true,
+    "second_connection_sees_it": true,
+    "commands": [
+      "/tmp/blooddb/build/blooddb init smoke.bdb",
+      "/tmp/blooddb/build/blooddb put smoke.bdb probe-round43 '{\"round\":43,\"verdict\":\"pass\"}'",
+      "/tmp/blooddb/build/blooddb get smoke.bdb probe-round43",
+      "/tmp/blooddb/build/blooddb verify smoke.bdb",
+      "/tmp/blooddb/build/blooddb get smoke.bdb probe-round43 (second process)",
+      "/tmp/blooddb/build/blooddb history smoke.bdb probe-round43"
+    ],
+    "note": "put is a transaction (rev 1); no separate commit command in CLI"
+  },
+  "verdict": "watch"
+}
