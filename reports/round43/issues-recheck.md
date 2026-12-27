@@ -52,8 +52,7 @@ noted per row). Nothing pushed.
 | 16 | bgrep | `-U --json` one match record spanning lines | 1 match record, `lines.text` = `ab\ncd\n` | **still reproduces** |
 | 17 | bgrep | `-U --vimgrep` extra `:1:1:` row | five rows `<stdin>:1:1:ab` .. `<stdin>:2:3:cd` | **still reproduces** |
 | 29 | bgrep | `--engine auto` on `\b{start}foo` gives nothing | default, auto and hybrid all print `foo` rc 0 | **fixed** |
-| 24 | yaml | alias in anchored flow key: `&a
-&b [*a] : v` -> `ERR 2:5 undefined alias` | now parses (`+MAP &a`, `+SEQ [] &b`, `=ALI *a`), no error; second form emits `+MAP &a` before the seq | **fixed** |
+| 24 | yaml | alias in anchored flow key: `&a &b [*a] : v` -> `ERR 2:5 undefined alias` | now parses (`+MAP &a`, `+SEQ [] &b`, `=ALI *a`), no error; second form emits `+MAP &a` before the seq | **fixed** |
 | 25 | yaml | property without space accepted | all five now refused: `!t[a]`, `&a[a]`, `[&a{b: c}]`, `!<x>[a]` -> `expected whitespace after property`; `!<x>"a"` -> `expected whitespace after verbatim tag` | **fixed** |
 
 ## 4. Notes
