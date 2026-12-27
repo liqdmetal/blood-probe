@@ -6,6 +6,7 @@ from pathlib import Path
 from history import complete, load
 from matrix_report import change
 from performance import medians
+from native_bench import measurements
 from triage import validate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,7 +52,16 @@ def build_data():
                              rss=[v / 1024 for v in medians(row, "peak_kib")]))
         snapshots.append(dict(number=number, versions=versions(data), rows=rows,
                               platform=data["platform"], revision=data["revision"][:7]))
-    return dict(total=suite["passed"], packages=len(suite["packages"]),
+    bench = read("round40/msgpack.json")
+    rows = measurements({"ok": bench["tests"]["status"] == "pass",
+                         "benchmarks": bench["benchmarks"]}, 15)
+    native = []
+    for row in rows:
+        stats = row["stats"]
+        native.append([row["name"].removeprefix("msgpack.bench_").removesuffix("_medium"),
+                       round(stats["median_ns_per_iter"] / 1000, 2),
+                       round(stats["p95_ns_per_iter"] / 1000, 2), stats["allocs_per_iter"]])
+    return dict(total=suite["passed"], packages=len(suite["packages"]), native=native,
                 compiler=suite["compiler"].split()[1],
                 matrices=matrices, snapshots=snapshots)
 

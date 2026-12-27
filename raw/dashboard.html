@@ -22,6 +22,12 @@
 <section class="panel" id="performance"><div class="flex"><h2>Test performance</h2><div class="controls"><button id="wall" aria-pressed="true">Wall time</button><button id="rss" aria-pressed="false">Peak RSS</button><select id="sample" aria-label="Performance snapshot"></select></div></div>
 <p class="meta" id="method"></p><div class="legend" id="legend"></div><div id="chart" aria-live="polite"></div>
 <p class="foot">Each pair compares medians within one snapshot. Positive changes mean more time or memory. Timing includes compilation and testing. Host load and CPU affinity varied between rounds. <a id="samples">Raw samples</a> · <a data-report="round37/README.md">Method</a></p></section>
+<section class="panel" id="native">
+<div class="flex"><h2>Native MessagePack benchmarks</h2><a data-report="round40/README.md">Run the toolkit →</a></div>
+<p class="meta">Blood 0.0.24 · Linux x86-64 under WSL · 15 samples per workload · 61 package tests passed</p>
+<div class="scroll"><table><thead><tr><th>Workload</th><th>Median µs</th><th>P95 µs</th><th>Allocations</th></tr></thead><tbody id="nativeRows"></tbody></table></div>
+<p class="foot">Time and allocations per iteration of each medium workload, excluding compilation. Operations perform different amounts of work. <a data-report="round40/msgpack.json">Raw measurements</a></p>
+</section>
 <section class="panel" id="compat"><div class="flex"><h2>Package compatibility</h2><select id="matrix" aria-label="Package comparison"></select></div><p id="source" class="meta"></p>
 <div class="controls"><input id="search" type="search" aria-label="Filter package names" placeholder="Find a package"><button id="diff" aria-pressed="false">Changes and errors</button></div>
 <p id="count" class="count" aria-live="polite"></p>
@@ -108,6 +114,10 @@ $("matrix").onchange=()=>{expanded=false;$("search").value="";changed=false;$("d
 $("search").oninput=()=>{expanded=false;table()};
 $("diff").onclick=()=>{changed=!changed;$("diff").setAttribute("aria-pressed",String(changed));table()};
 $("more").onclick=()=>{expanded=!expanded;table()};
+for(const [name,median,p95,allocations] of data.native){
+  const tr=element($("nativeRows"),"tr","");
+  for(const v of [name,median.toFixed(2),p95.toFixed(2),allocations]) element(tr,"td","",v);
+}
 plot();table();
 </script>
 </body>

@@ -5,6 +5,13 @@
 Compare [Blood](https://github.com/anomalyco/blood) releases, reproduce
 regressions and verify fixes against the same workloads.
 
+## Developer toolkit
+
+Start with `python3 raw/probe.py doctor raw/native` to check your compiler
+and project manifests. [Try the toolkit](reports/round40/README.md) to
+isolate a package regression in Git history or run Blood's native MessagePack
+benchmarks. [See the measured results](https://liqdmetal.github.io/blood-probe/#native).
+
 ## Replay a real regression in one command
 
 Blood 0.0.24 refused 19 of 62 config tests on an older source checkout.

@@ -1,0 +1,54 @@
+{
+  "package": "config",
+  "expected": 62,
+  "probes": [
+    {
+      "revision": "883c9bd9cb418d88855489338226e9e360a5d0d3",
+      "status": "error",
+      "picked": 62,
+      "passed": 43,
+      "failed": 0,
+      "skipped": 0,
+      "refused": 19
+    },
+    {
+      "revision": "a0b3bda3032c510e133a27a6636dea9967db1e28",
+      "status": "pass",
+      "passed": 62
+    },
+    {
+      "revision": "b8f1c0c176dafc00c99691abe4bd7425b0d9d21f",
+      "status": "error",
+      "picked": 62,
+      "passed": 43,
+      "failed": 0,
+      "skipped": 0,
+      "refused": 19
+    },
+    {
+      "revision": "d290bb5fed4579ec68624a39dec0ba81b8bd563e",
+      "status": "error",
+      "picked": 62,
+      "passed": 43,
+      "failed": 0,
+      "skipped": 0,
+      "refused": 19
+    },
+    {
+      "revision": "529e10f2d078734694b07af1b0851c4925daae64",
+      "status": "error",
+      "picked": 62,
+      "passed": 43,
+      "failed": 0,
+      "skipped": 0,
+      "refused": 19
+    }
+  ],
+  "direction": "recovery",
+  "std": "checkout",
+  "start": "883c9bd9cb418d88855489338226e9e360a5d0d3",
+  "end": "a0b3bda3032c510e133a27a6636dea9967db1e28",
+  "revisions": 7,
+  "compiler": "blood 0.0.24 (store vintage #e480e909)",
+  "transition": "a0b3bda3032c510e133a27a6636dea9967db1e28"
+}
