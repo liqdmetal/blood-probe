@@ -29,7 +29,7 @@ def build_data():
     matrices = []
     for folder, title in [("round33", "Blood · bundled library"),
                           ("round35", "Blood Browser · isolated packages"),
-                          ("round37/gate37", "Blood · checkout library")]:
+                          ("round41/gate41", "Blood · checkout library")]:
         data = read(folder + "/matrix.json")
         validate(data, folder)
         rows = []
@@ -61,7 +61,18 @@ def build_data():
         native.append([row["name"].removeprefix("msgpack.bench_").removesuffix("_medium"),
                        round(stats["median_ns_per_iter"] / 1000, 2),
                        round(stats["p95_ns_per_iter"] / 1000, 2), stats["allocs_per_iter"]])
-    return dict(total=suite["passed"], packages=len(suite["packages"]), native=native,
+    community = []
+    for row in read("round41/pilots.json")["components"]:
+        if not row["ok"]:
+            raise ValueError("Review community pilot failure before publishing")
+        community.append([row["project"].split("/")[-1], row["component"],
+                          f"{row['result']['passed']}/{row['expected']}"])
+    version = read("round41/ecosystem.json")["projects"]["context-dot-dev/blood-browser"]["release"].lstrip("v")
+    result = (REPORTS / "round41/browser.txt").read_text(encoding="utf-8").strip()
+    if f"'version': '{version}'" not in result or not result.endswith("PASS Books & pens: 42"):
+        raise ValueError("Check the browser fixture before updating the dashboard")
+    community.append(["Blood Browser " + version, "MCP order form", "1/1"])
+    return dict(total=suite["passed"], packages=len(suite["packages"]), native=native, community=community,
                 compiler=suite["compiler"].split()[1],
                 matrices=matrices, snapshots=snapshots)
 

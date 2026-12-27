@@ -56,6 +56,11 @@ optional limits for either metric.
 
 ## Community compatibility
 
+[Community results](reports/round41/README.md) cover selected BloodMotion
+and Blood AWS components, plus an offline form exercise with Blood Browser
+0.1.4. [Ecosystem watch](https://github.com/liqdmetal/blood-probe/actions/workflows/ecosystem.yml)
+tracks public repository and release changes daily.
+
 Run checks and tests for a **trusted local Blood project** with Python 3.9+
 and a local compiler. Try the [native arithmetic workload](raw/native/README.md)
 from the repository root.

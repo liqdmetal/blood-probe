@@ -1,0 +1,114 @@
+{
+  "revision": "33ccdf857ba85c1cd9b0266b6e4c7141921971c2",
+  "upstream": "56a23ddc9e672c5f5c796efa904b05742641b272",
+  "compiler": "0.0.24",
+  "platform": "Linux-x86_64",
+  "std": "checkout",
+  "passed": 1153,
+  "packages": {
+    "color": {
+      "status": "pass",
+      "passed": 42
+    },
+    "log": {
+      "status": "pass",
+      "passed": 69
+    },
+    "math": {
+      "status": "pass",
+      "passed": 45
+    },
+    "metrics": {
+      "status": "pass",
+      "passed": 36
+    },
+    "motion": {
+      "status": "pass",
+      "passed": 44
+    },
+    "noise": {
+      "status": "pass",
+      "passed": 35
+    },
+    "ratelimit": {
+      "status": "pass",
+      "passed": 50
+    },
+    "timeline": {
+      "status": "pass",
+      "passed": 37
+    },
+    "arrow": {
+      "status": "pass",
+      "passed": 42
+    },
+    "bitmap": {
+      "status": "pass",
+      "passed": 27
+    },
+    "blas": {
+      "status": "pass",
+      "passed": 10
+    },
+    "cache": {
+      "status": "pass",
+      "passed": 79
+    },
+    "cbor": {
+      "status": "pass",
+      "passed": 50
+    },
+    "config": {
+      "status": "pass",
+      "passed": 62
+    },
+    "decimal": {
+      "status": "pass",
+      "passed": 16
+    },
+    "fuzzy": {
+      "status": "pass",
+      "passed": 22
+    },
+    "graph": {
+      "status": "pass",
+      "passed": 39
+    },
+    "html": {
+      "status": "pass",
+      "passed": 139
+    },
+    "msgpack": {
+      "status": "pass",
+      "passed": 61
+    },
+    "pool": {
+      "status": "pass",
+      "passed": 21
+    },
+    "rational": {
+      "status": "pass",
+      "passed": 21
+    },
+    "semver": {
+      "status": "pass",
+      "passed": 14
+    },
+    "sketch": {
+      "status": "pass",
+      "passed": 47
+    },
+    "toml": {
+      "status": "pass",
+      "passed": 82
+    },
+    "trie": {
+      "status": "pass",
+      "passed": 40
+    },
+    "xml": {
+      "status": "pass",
+      "passed": 23
+    }
+  }
+}

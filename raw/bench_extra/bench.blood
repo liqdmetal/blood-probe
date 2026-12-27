@@ -1,0 +1,261 @@
+/// Deterministic native microbenchmark workloads for built-in `blood bench`.
+///
+/// Run from raw/bench_extra:
+///   blood bench --samples 15 --json .
+/// Every public `bench_*` function takes `mut b: std.perf.Bencher`, needs no
+/// services, builds its input from a fixed LCG seed, and checks its result
+/// against a constant computed independently in Python.
+namespace bench_extra;
+
+priv const FNV_BASIS: u64 = 0xcbf29ce484222325u64
+priv const FNV_PRIME: u64 = 0x00000100000001b3u64
+priv const LCG_A: u64 = 6364136223846793005u64
+priv const LCG_C: u64 = 1442695040888963407u64
+
+@inline
+priv fn mix(h: u64, v: u64) -> u64 {
+    (h ^ v).wrapping_mul(FNV_PRIME)
+}
+
+priv fn lcg_next(state: u64) -> u64 {
+    state.wrapping_mul(LCG_A).wrapping_add(LCG_C)
+}
+
+priv fn fill_bytes(seed: u64, len: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity<u8>(len)
+    let state: u64 = seed
+    let i: u64 = 0u64
+    while i < len {
+        state = lcg_next(state)
+        out.push(((state >> 33u64) & 0xffu64).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+priv fn fnv1a(buf: [u8]) -> u64 {
+    let h: u64 = FNV_BASIS
+    for b in buf {
+        h = (h ^ b.to_u64()).wrapping_mul(FNV_PRIME)
+    }
+    h
+}
+
+/// FNV-1a over 64 KiB of fixed pseudo-random bytes.
+pub fn bench_fnv1a_64k(mut b: std.perf.Bencher) -> u64 {
+    let data: Vec<u8> = fill_bytes(0x123456789abcdef0u64, 65536u64)
+    let src: [u8] = data.view_of()
+    let acc: u64 = 0u64
+    while b.step() {
+        let h: u64 = fnv1a(src)
+        assert h == 0x241735df20c8a993u64
+        acc = acc.wrapping_add(h)
+    }
+    acc
+}
+
+/// Byte histogram over 256 KiB of fixed pseudo-random bytes.
+pub fn bench_histogram_256k(mut b: std.perf.Bencher) -> u64 {
+    let data: Vec<u8> = fill_bytes(0xfedcba9876543210u64, 262144u64)
+    let src: [u8] = data.view_of()
+    let counts: Vec<u64> = Vec.with_capacity<u64>(256u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        counts.clear()
+        let i: u64 = 0u64
+        while i < 256u64 {
+            counts.push(0u64)
+            i += 1u64
+        }
+        for byte in src {
+            let idx: u64 = byte.to_u64()
+            counts[idx] = counts[idx] + 1u64
+        }
+        let h: u64 = FNV_BASIS
+        for c in counts {
+            h = mix(h, c)
+        }
+        assert h == 0xaab9833a9eec6895u64
+        acc = acc.wrapping_add(h)
+    }
+    acc
+}
+
+/// Sort 4096 fixed pseudo-random u64 values.
+pub fn bench_sort_4096(mut b: std.perf.Bencher) -> u64 {
+    let base: Vec<u64> = Vec.with_capacity<u64>(4096u64)
+    let state: u64 = 0x0f1e2d3c4b5a6978u64
+    let i: u64 = 0u64
+    while i < 4096u64 {
+        state = lcg_next(state)
+        base.push(state)
+        i += 1u64
+    }
+    let work: Vec<u64> = Vec.with_capacity<u64>(4096u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        work.clear()
+        for x in base {
+            work.push(x)
+        }
+        work.sort()
+        assert work[0] == 0xc05774a319be0u64
+        assert work[4095] == 0xffe032eeaecf041fu64
+        let h: u64 = FNV_BASIS
+        for x in work {
+            h = mix(h, x)
+        }
+        assert h == 0xde351b1b0ae41b57u64
+        acc = acc.wrapping_add(h)
+    }
+    acc
+}
+
+priv fn bsearch(keys: [u64], target: u64) -> u64 {
+    let lo: u64 = 0u64
+    let hi: u64 = keys.len()
+    while lo < hi {
+        let mid: u64 = lo + (hi - lo) / 2u64
+        if keys[mid] < target {
+            lo = mid + 1u64
+        } else {
+            hi = mid
+        }
+    }
+    if lo < keys.len() && keys[lo] == target {
+        lo + 1u64
+    } else {
+        0u64
+    }
+}
+
+/// 1024 binary searches in a sorted array of 16384 keys.
+pub fn bench_binary_search_16k(mut b: std.perf.Bencher) -> u64 {
+    let keys: Vec<u64> = Vec.with_capacity<u64>(16384u64)
+    let i: u64 = 0u64
+    while i < 16384u64 {
+        keys.push(i * 4u64 + 3u64)
+        i += 1u64
+    }
+    let sorted: [u64] = keys.view_of()
+    let acc: u64 = 0u64
+    while b.step() {
+        let h: u64 = FNV_BASIS
+        let hits: u64 = 0u64
+        let j: u64 = 0u64
+        while j < 1024u64 {
+            let target: u64 = (j * 7919u64 + 13u64) % 65536u64
+            let pos: u64 = bsearch(sorted, target)
+            if pos > 0u64 {
+                hits += 1u64
+                h = mix(h, pos - 1u64)
+            }
+            j += 1u64
+        }
+        assert hits == 256u64
+        assert h == 0x6d6d52ea78de2025u64
+        acc = acc.wrapping_add(h)
+    }
+    acc
+}
+
+/// 4096 lookups, half hits and half misses, in a 4096-entry u64 map.
+pub fn bench_map_lookup_4096(mut b: std.perf.Bencher) -> u64 {
+    let m: Map<u64, u64> = Map.new()
+    let i: u64 = 0u64
+    while i < 4096u64 {
+        m.insert(i * 2u64 + 1u64, i * 131u64 + 7u64)
+        i += 1u64
+    }
+    let acc: u64 = 0u64
+    while b.step() {
+        let h: u64 = FNV_BASIS
+        let hits: u64 = 0u64
+        let sum: u64 = 0u64
+        let j: u64 = 0u64
+        while j < 4096u64 {
+            let k: u64 = (j * 4021u64 + 99u64) % 8192u64
+            match m.lookup(k) {
+                .Some(v) => {
+                    hits += 1u64
+                    sum = sum.wrapping_add(v)
+                    h = mix(h, v)
+                }
+                .None => {}
+            }
+            j += 1u64
+        }
+        assert hits == 2048u64
+        assert sum == 0x20f36400u64
+        assert h == 0xa8c60de536128b25u64
+        acc = acc.wrapping_add(h)
+    }
+    acc
+}
+
+/// Sieve of Eratosthenes below 100001, then count and sum the primes.
+pub fn bench_sieve_100k(mut b: std.perf.Bencher) -> u64 {
+    let limit: u64 = 100000u64
+    let sieve: Vec<u8> = Vec.with_capacity<u8>(limit + 1u64)
+    let acc: u64 = 0u64
+    while b.step() {
+        sieve.clear()
+        let i: u64 = 0u64
+        while i <= limit {
+            sieve.push(1u8)
+            i += 1u64
+        }
+        sieve[0] = 0u8
+        sieve[1] = 0u8
+        let p: u64 = 2u64
+        while p * p <= limit {
+            if sieve[p] != 0u8 {
+                let m: u64 = p * p
+                while m <= limit {
+                    sieve[m] = 0u8
+                    m += p
+                }
+            }
+            p += 1u64
+        }
+        let count: u64 = 0u64
+        let total: u64 = 0u64
+        let k: u64 = 0u64
+        while k <= limit {
+            if sieve[k] != 0u8 {
+                count += 1u64
+                total = total.wrapping_add(k)
+            }
+            k += 1u64
+        }
+        assert count == 9592u64
+        assert total == 454396537u64
+        acc = acc.wrapping_add(total)
+    }
+    acc
+}
+
+/// Split a fixed decimal text into 4096 numbers and sum them.
+pub fn bench_decimal_sum_4096(mut b: std.perf.Bencher) -> u64 {
+    let text: str = ""
+    let i: u64 = 0u64
+    while i < 4096u64 {
+        if i > 0u64 {
+            text.push("\n")
+        }
+        std.text.push_u64(mut text, i * 37u64 + 5u64)
+        i += 1u64
+    }
+    let acc: u64 = 0u64
+    while b.step() {
+        let lines: Vec<str> = text.split("\n")
+        assert lines.len() == 4096u64
+        let sum: u64 = 0u64
+        for line in lines {
+            sum = sum.wrapping_add(std.num.parse_u64(line) ?? 0u64)
+        }
+        assert sum == 310323200u64
+        acc = acc.wrapping_add(sum)
+    }
+    acc
+}

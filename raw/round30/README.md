@@ -9,7 +9,7 @@ supports extraction.
 
 Use Python 3.9+ and a Linux executable. For Linux x64, download
 `blood-browser-linux-x64.gz`, `NOTICES.txt` and `SHA256SUMS` from
-[release v0.1.3](https://github.com/context-dot-dev/blood-browser/releases/tag/v0.1.3)
+[release v0.1.4](https://github.com/context-dot-dev/blood-browser/releases/tag/v0.1.4)
 into a clean directory. Run there:
 
 ```sh

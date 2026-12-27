@@ -1,0 +1,35 @@
+{
+  "compiler": "blood 0.0.24 (store vintage #e480e909)",
+  "platform": "Linux-x86_64",
+  "components": [
+    {
+      "project": "bikinmotion/bloodmotion",
+      "revision": "02ad551d276540b3244350610199d12f21780ee2",
+      "component": "kilat.geom",
+      "expected": 2,
+      "files": [
+        "geom/geom.blood"
+      ],
+      "result": {
+        "status": "pass",
+        "passed": 2
+      },
+      "ok": true
+    },
+    {
+      "project": "guizmaii-opensource/blood-aws",
+      "revision": "e5f2ad37a220b52be5961a78a44206978089747a",
+      "component": "aws.jmespath",
+      "expected": 11,
+      "files": [
+        "aws/jmespath.blood",
+        "aws/jmespath_tests.blood"
+      ],
+      "result": {
+        "status": "pass",
+        "passed": 11
+      },
+      "ok": true
+    }
+  ]
+}

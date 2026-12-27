@@ -108,6 +108,21 @@ Coverage counts fully passing packages within each snapshot. Parentheses show pa
 |---|---:|---:|
 | config | pass (62) | pass (62) |
 
+### [gate41](round41/gate41/matrix.json) · `33ccdf857ba85c1cd9b0266b6e4c7141921971c2` · Linux-x86_64 · checkout standard library
+
+- Baseline compiler: blood 0.0.23 (#304e45c1, store vintage #ce5d0f30)
+- Candidate compiler: blood 0.0.24 (store vintage #e480e909)
+- Package coverage: baseline 6/6 packages · candidate 6/6 packages
+
+| Package | Baseline | Candidate |
+|---|---:|---:|
+| html | pass (139) | pass (139) |
+| xml | pass (23) | pass (23) |
+| config | pass (62) | pass (62) |
+| log | pass (69) | pass (69) |
+| rational | pass (21) | pass (21) |
+| toml | pass (82) | pass (82) |
+
 ## blood-browser
 
 ### [round35](round35/matrix.json) · `7de0bf2d81da4c5505af7010505c4ca4ab850599` · Linux-x86_64 · bundled standard library
