@@ -1,0 +1,491 @@
+{
+  "revision": "f41f0892ae35ed200cbb8bbc991033278bd949d3",
+  "platform": "Linux-x86_64",
+  "tools": [
+    {
+      "version": "blood 0.0.23 (#304e45c1, store vintage #ce5d0f30)",
+      "sha256": "94a976eface5c6d2aa6e47ecc67791e0efbd041c6cc01b56c430428855e3d654"
+    },
+    {
+      "version": "blood 0.0.24 (store vintage #e480e909)",
+      "sha256": "d3a0e24a5fc91c127fc4adf8ea4be7aa233795ffec217e6ed886522de62c35c9"
+    }
+  ],
+  "std": "checkout",
+  "packages": [
+    {
+      "package": "html",
+      "baseline": [
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 2823.416,
+          "peak_kib": 1008780
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 2401.382,
+          "peak_kib": 1011032
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 2277.136,
+          "peak_kib": 1025380
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 2312.763,
+          "peak_kib": 1023488
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 2310.664,
+          "peak_kib": 1040780
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 2364.351,
+          "peak_kib": 979016
+        }
+      ],
+      "candidate": [
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 2686.695,
+          "peak_kib": 1029832
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 2746.633,
+          "peak_kib": 1023484
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 2628.07,
+          "peak_kib": 1081484
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 2539.049,
+          "peak_kib": 1039532
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 2521.291,
+          "peak_kib": 1086012
+        },
+        {
+          "status": "pass",
+          "passed": 139,
+          "wall_ms": 3139.916,
+          "peak_kib": 1033564
+        }
+      ]
+    },
+    {
+      "package": "xml",
+      "baseline": [
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1146.137,
+          "peak_kib": 745860
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1005.324,
+          "peak_kib": 737004
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1044.321,
+          "peak_kib": 711572
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1132.917,
+          "peak_kib": 722416
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1137.027,
+          "peak_kib": 734304
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 987.808,
+          "peak_kib": 732236
+        }
+      ],
+      "candidate": [
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1477.978,
+          "peak_kib": 800412
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1369.17,
+          "peak_kib": 820392
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1094.364,
+          "peak_kib": 799672
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1313.185,
+          "peak_kib": 795116
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1175.648,
+          "peak_kib": 745448
+        },
+        {
+          "status": "pass",
+          "passed": 23,
+          "wall_ms": 1171.488,
+          "peak_kib": 803840
+        }
+      ]
+    },
+    {
+      "package": "config",
+      "baseline": [
+        {
+          "status": "pass",
+          "passed": 62,
+          "wall_ms": 2122.514,
+          "peak_kib": 1010792
+        },
+        {
+          "status": "pass",
+          "passed": 62,
+          "wall_ms": 2051.865,
+          "peak_kib": 1012456
+        },
+        {
+          "status": "pass",
+          "passed": 62,
+          "wall_ms": 2005.172,
+          "peak_kib": 1006976
+        },
+        {
+          "status": "pass",
+          "passed": 62,
+          "wall_ms": 1977.438,
+          "peak_kib": 1016588
+        },
+        {
+          "status": "pass",
+          "passed": 62,
+          "wall_ms": 1917.037,
+          "peak_kib": 1044780
+        },
+        {
+          "status": "pass",
+          "passed": 62,
+          "wall_ms": 2117.71,
+          "peak_kib": 1033068
+        }
+      ],
+      "candidate": [
+        {
+          "status": "pass",
+          "passed": 62,
+          "wall_ms": 2246.818,
+          "peak_kib": 1032088
+        },
+        {
+          "status": "pass",
+          "passed": 62,
+          "wall_ms": 2200.937,
+          "peak_kib": 995948
+        },
+        {
+          "status": "pass",
+          "passed": 62,
+          "wall_ms": 2071.866,
+          "peak_kib": 1037812
+        },
+        {
+          "status": "pass",
+          "passed": 62,
+          "wall_ms": 2050.661,
+          "peak_kib": 1014804
+        },
+        {
+          "status": "pass",
+          "passed": 62,
+          "wall_ms": 2282.916,
+          "peak_kib": 1037996
+        },
+        {
+          "status": "pass",
+          "passed": 62,
+          "wall_ms": 2237.732,
+          "peak_kib": 1036792
+        }
+      ]
+    },
+    {
+      "package": "log",
+      "baseline": [
+        {
+          "status": "pass",
+          "passed": 68,
+          "wall_ms": 2124.267,
+          "peak_kib": 1046052
+        },
+        {
+          "status": "pass",
+          "passed": 68,
+          "wall_ms": 1943.784,
+          "peak_kib": 1120756
+        },
+        {
+          "status": "pass",
+          "passed": 68,
+          "wall_ms": 2000.231,
+          "peak_kib": 1098376
+        },
+        {
+          "status": "pass",
+          "passed": 68,
+          "wall_ms": 1947.626,
+          "peak_kib": 1115304
+        },
+        {
+          "status": "pass",
+          "passed": 68,
+          "wall_ms": 2025.114,
+          "peak_kib": 1061532
+        },
+        {
+          "status": "pass",
+          "passed": 68,
+          "wall_ms": 2003.091,
+          "peak_kib": 1101096
+        }
+      ],
+      "candidate": [
+        {
+          "status": "pass",
+          "passed": 68,
+          "wall_ms": 2126.735,
+          "peak_kib": 1036140
+        },
+        {
+          "status": "pass",
+          "passed": 68,
+          "wall_ms": 2051.296,
+          "peak_kib": 1076268
+        },
+        {
+          "status": "pass",
+          "passed": 68,
+          "wall_ms": 2000.091,
+          "peak_kib": 1063984
+        },
+        {
+          "status": "pass",
+          "passed": 68,
+          "wall_ms": 2083.532,
+          "peak_kib": 1119944
+        },
+        {
+          "status": "pass",
+          "passed": 68,
+          "wall_ms": 2211.131,
+          "peak_kib": 1072988
+        },
+        {
+          "status": "pass",
+          "passed": 68,
+          "wall_ms": 17422.143,
+          "peak_kib": 1088888
+        }
+      ]
+    },
+    {
+      "package": "rational",
+      "baseline": [
+        {
+          "status": "pass",
+          "passed": 21,
+          "wall_ms": 852.728,
+          "peak_kib": 700580
+        },
+        {
+          "status": "pass",
+          "passed": 21,
+          "wall_ms": 9753.577,
+          "peak_kib": 695852
+        },
+        {
+          "status": "pass",
+          "passed": 21,
+          "wall_ms": 864.005,
+          "peak_kib": 693584
+        },
+        {
+          "status": "pass",
+          "passed": 21,
+          "wall_ms": 823.939,
+          "peak_kib": 712632
+        },
+        {
+          "status": "pass",
+          "passed": 21,
+          "wall_ms": 828.257,
+          "peak_kib": 700948
+        },
+        {
+          "status": "pass",
+          "passed": 21,
+          "wall_ms": 814.914,
+          "peak_kib": 699788
+        }
+      ],
+      "candidate": [
+        {
+          "status": "pass",
+          "passed": 21,
+          "wall_ms": 859.308,
+          "peak_kib": 717556
+        },
+        {
+          "status": "pass",
+          "passed": 21,
+          "wall_ms": 860.417,
+          "peak_kib": 685500
+        },
+        {
+          "status": "pass",
+          "passed": 21,
+          "wall_ms": 851.506,
+          "peak_kib": 711136
+        },
+        {
+          "status": "pass",
+          "passed": 21,
+          "wall_ms": 818.585,
+          "peak_kib": 715976
+        },
+        {
+          "status": "pass",
+          "passed": 21,
+          "wall_ms": 823.248,
+          "peak_kib": 705852
+        },
+        {
+          "status": "pass",
+          "passed": 21,
+          "wall_ms": 849.2,
+          "peak_kib": 708328
+        }
+      ]
+    },
+    {
+      "package": "toml",
+      "baseline": [
+        {
+          "status": "pass",
+          "passed": 82,
+          "wall_ms": 5169.302,
+          "peak_kib": 891548
+        },
+        {
+          "status": "pass",
+          "passed": 82,
+          "wall_ms": 14299.836,
+          "peak_kib": 890696
+        },
+        {
+          "status": "pass",
+          "passed": 82,
+          "wall_ms": 5143.93,
+          "peak_kib": 853360
+        },
+        {
+          "status": "pass",
+          "passed": 82,
+          "wall_ms": 5085.33,
+          "peak_kib": 899628
+        },
+        {
+          "status": "pass",
+          "passed": 82,
+          "wall_ms": 5084.852,
+          "peak_kib": 918148
+        },
+        {
+          "status": "pass",
+          "passed": 82,
+          "wall_ms": 5468.29,
+          "peak_kib": 879416
+        }
+      ],
+      "candidate": [
+        {
+          "status": "pass",
+          "passed": 82,
+          "wall_ms": 5359.381,
+          "peak_kib": 896472
+        },
+        {
+          "status": "pass",
+          "passed": 82,
+          "wall_ms": 5203.109,
+          "peak_kib": 922400
+        },
+        {
+          "status": "pass",
+          "passed": 82,
+          "wall_ms": 5289.027,
+          "peak_kib": 932288
+        },
+        {
+          "status": "pass",
+          "passed": 82,
+          "wall_ms": 5030.113,
+          "peak_kib": 910044
+        },
+        {
+          "status": "pass",
+          "passed": 82,
+          "wall_ms": 5162.921,
+          "peak_kib": 953532
+        },
+        {
+          "status": "pass",
+          "passed": 82,
+          "wall_ms": 5180.928,
+          "peak_kib": 902252
+        }
+      ]
+    }
+  ]
+}
