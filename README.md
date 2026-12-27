@@ -1,5 +1,6 @@
 # blood-probe
 
+[Round 30](raw/round30/README.md) adds a local Blood Browser MCP test and expands integrated coverage to 25 packages.
 [Round 25](raw/round25/README.md) covers LRU misses and keyed rate limits.
 [Round 24](raw/round24/README.md) covers zero-capacity log rings and configuration merges.
 [Round 23](raw/round23/README.md) covers equal decimal splits and rational remainders.
