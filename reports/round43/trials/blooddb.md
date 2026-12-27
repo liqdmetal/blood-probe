@@ -123,3 +123,33 @@ Builds and smoke-tests cleanly with Blood 0.0.25 in ~9 s, but
 `make test` fails (1 of 150 Python tests) and no probe-history
 migration was done. Not integrate until the lock-timeout failure is
 explained and one round is imported.
+
+
+---
+
+## Correction, same day — the one Python failure was a root artifact
+
+The single Python failure was `tests/test_lock_timeout.py:94`, which does
+`denied.chmod(0)` and then expects `put` to fail with `ERR_IO`. The suite was
+run as **uid 0** inside WSL, and root bypasses file permission bits, so the
+write succeeded (rc 0) and the assertion read `0 != 1`.
+
+Proof: the same test as an unprivileged user passes —
+
+    su -s /bin/bash nobody -c "cd /tmp/blooddb && HOME=/tmp python3 -m unittest       tests.test_lock_timeout.LockTimeoutTests.test_non_contention_io_errors_are_not_retried -v"
+    test_non_contention_io_errors_are_not_retried ... ok
+
+Re-run as `nobody`, the two arms that make stopped at:
+
+| Arm | Result |
+|---|---|
+| Blood native (`blood test --engine native`) | 31/31 pass |
+| Python discovery (`unittest discover -s tests`) | 150 ran, **0 failed**, 17 skipped |
+| Differential conformance, seed 13 / 1000 steps | PASS |
+| Differential conformance, seed 42 / 1000 steps | PASS |
+| Differential conformance, seed 129 / 1000 steps | PASS |
+
+No code changed. Verdict revised from **watch** to **integrate-candidate**:
+builds in 8.97 s on 0.0.25, smoke passes end to end (init, put rev 1, get,
+verify ok, a second process sees the row), native 31/31, Python 150/150, and
+three 1000-step differential seeds against the reference oracle.

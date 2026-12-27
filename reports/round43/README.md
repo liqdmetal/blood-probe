@@ -79,7 +79,7 @@ counted outside the 26-package matrix above.
 | Project | Commit | Build | Own tests | Verdict |
 |---|---|---|---|---|
 | hashgraph-online/blood-scanner | 2101f955 | built with 0.0.25, 2,712,808 B | 259/259 | watch |
-| 0xkernveil/BloodDB | 809feab2 | built with 0.0.25, 1,270,136 B | native 31/31, python 149/150 (1 fail) | watch |
+| 0xkernveil/BloodDB | 809feab2 | built with 0.0.25, 1,270,136 B | native 31/31, python 150/150, 3 conformance seeds | integrate-candidate |
 
 Measured on the same 0.0.25 toolchain. [blood-scanner](trials/blood-scanner.md) ·
 [BloodDB](trials/blooddb.md).
