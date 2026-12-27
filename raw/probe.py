@@ -67,7 +67,12 @@ def main(argv=None):
     cli.add_argument("project", nargs="?", type=Path, default=Path("."))
     cli.add_argument("--blood", default="blood")
     cli.add_argument("--json", action="store_true")
+    cli.add_argument("--deep", action="store_true", help="Inspect members and toolchain settings")
     args = cli.parse_args(argv)
+    if args.deep:
+        import doctor
+        flags = ["--json"] if args.json else []
+        return doctor.main([str(args.project), "--blood", shutil.which(args.blood) or args.blood, *flags])
     report = diagnose(args.project, args.blood)
     if args.json:
         print(json.dumps(report, indent=2))

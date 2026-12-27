@@ -8,6 +8,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from bisect_plan import find_transition
 from matrix import DEPS, PACKAGES, run
 
 
@@ -42,19 +43,6 @@ def classify(result, expected, recovery):
             and (result.get("failed") or result.get("refused"))):
         return not recovery
     raise ValueError("Indeterminate result or changed test selection. Inspect the last probe.")
-
-
-def find_transition(revisions, probe):
-    left, right = 0, len(revisions) - 1
-    if right < 1 or probe(revisions[left]) or not probe(revisions[right]):
-        raise ValueError("Endpoints do not bracket the requested transition")
-    while right - left > 1:
-        mid = (left + right) // 2
-        if probe(revisions[mid]):
-            right = mid
-        else:
-            left = mid
-    return revisions[right]
 
 
 def main(argv=None):
@@ -95,7 +83,8 @@ def main(argv=None):
                 report["probes"].append(dict(revision=revision, **row))
                 return classify(row, args.tests, args.recovery)
 
-        report["transition"] = find_transition(revisions, probe)
+        boundary = find_transition(revisions, probe)
+        report.update(transition=boundary.revision, previous=boundary.previous)
     except (ValueError, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
         report["error"] = str(exc)
         print(json.dumps(report, indent=2))

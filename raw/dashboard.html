@@ -19,6 +19,11 @@
 <noscript>Enable JavaScript to explore the reports or <a href="https://github.com/liqdmetal/blood-probe/tree/main/reports">read the Markdown reports</a>.</noscript>
 <section class="panel hero"><div><div class="big" id="total"></div><h2 id="suite"></h2><p id="build"></p><a data-report="round32/README.md">Read the integrated test report →</a></div>
 <div><div class="eyebrow">Regression replay</div><h2>19 tests refused. All 62 restored.</h2><p>See how a one-line change in CLI derive brought the config suite back on Blood 0.0.24.</p><a data-report="round38/README.md">Replay the fix offline →</a></div></section>
+<section class="panel" id="community">
+<div class="flex"><h2>Community checks</h2><a data-report="round41/README.md">Reproduce these checks →</a></div>
+<p class="meta">Blood 0.0.24 · Linux x86-64 · Selected components and one browser scenario</p>
+<div class="scroll"><table><thead><tr><th>Project</th><th>Scope</th><th>Passed</th></tr></thead><tbody id="communityRows"></tbody></table></div>
+<p class="foot"><a data-report="round41/fork.json">Fork package results</a> · <a href="https://github.com/liqdmetal/blood-probe/actions/workflows/ecosystem.yml">Daily ecosystem watch</a></p></section>
 <section class="panel" id="performance"><div class="flex"><h2>Test performance</h2><div class="controls"><button id="wall" aria-pressed="true">Wall time</button><button id="rss" aria-pressed="false">Peak RSS</button><select id="sample" aria-label="Performance snapshot"></select></div></div>
 <p class="meta" id="method"></p><div class="legend" id="legend"></div><div id="chart" aria-live="polite"></div>
 <p class="foot">Each pair compares medians within one snapshot. Positive changes mean more time or memory. Timing includes compilation and testing. Host load and CPU affinity varied between rounds. <a id="samples">Raw samples</a> · <a data-report="round37/README.md">Method</a></p></section>
@@ -117,6 +122,10 @@ $("more").onclick=()=>{expanded=!expanded;table()};
 for(const [name,median,p95,allocations] of data.native){
   const tr=element($("nativeRows"),"tr","");
   for(const v of [name,median.toFixed(2),p95.toFixed(2),allocations]) element(tr,"td","",v);
+}
+for(const row of data.community){
+  const tr=element($("communityRows"),"tr","");
+  for(const v of row) element(tr,"td","",v);
 }
 plot();table();
 </script>

@@ -1,0 +1,5 @@
+/// Standalone `blood bench` microbenchmarks for Blood Probe.
+Package {
+    name: "bench_extra"
+    caps: []
+}

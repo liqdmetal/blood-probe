@@ -48,13 +48,13 @@ class BisectTests(unittest.TestCase):
             seen = []
             def test(i):
                 seen.append(i)
-                return i >= boundary
-            self.assertEqual(isolate.find_transition(range(65), test), boundary)
+                return int(i) >= boundary
+            self.assertEqual(isolate.find_transition(list(map(str, range(65))), test).index, boundary)
             self.assertLessEqual(len(seen), 8)
-            self.assertEqual(seen[:2], [0, 64])
+            self.assertEqual(seen[:2], ["0", "64"])
         for value in (True, False):
             with self.assertRaises(ValueError):
-                isolate.find_transition(range(4), lambda _: value)
+                isolate.find_transition(["a", "b"], lambda _: value)
 
     def test_recovery_and_regression(self):
         good = dict(status="pass", passed=62)

@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      SOURCE_REV: f41f0892ae35ed200cbb8bbc991033278bd949d3
+      SOURCE_REV: 33ccdf857ba85c1cd9b0266b6e4c7141921971c2
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,7 +30,7 @@ jobs:
         id: previous
         with:
           path: .release-complete
-          key: release-v1-${{ env.SOURCE_REV }}-${{ steps.pair.outputs.old_sha }}-${{ steps.pair.outputs.new_sha }}
+          key: release-v2-${{ env.SOURCE_REV }}-${{ steps.pair.outputs.old_sha }}-${{ steps.pair.outputs.new_sha }}
           lookup-only: true
       - name: Check out the fixed comparison source
         if: github.event_name == 'workflow_dispatch' || steps.previous.outputs.cache-hit != 'true'
@@ -43,7 +43,23 @@ jobs:
           sparse-checkout: |
             std
             pkg
-      - name: Verify release archives and run six packages
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch' || steps.previous.outputs.cache-hit != 'true'
+        with:
+          repository: bikinmotion/bloodmotion
+          ref: 02ad551d276540b3244350610199d12f21780ee2
+          path: motion-source
+          sparse-checkout: geom
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch' || steps.previous.outputs.cache-hit != 'true'
+        with:
+          repository: guizmaii-opensource/blood-aws
+          ref: e5f2ad37a220b52be5961a78a44206978089747a
+          path: aws-source
+          sparse-checkout: aws
+          persist-credentials: false
+      - name: Verify release archives and run six packages plus community pilots
         id: run
         if: github.event_name == 'workflow_dispatch' || steps.previous.outputs.cache-hit != 'true'
         env:
@@ -63,6 +79,7 @@ jobs:
           python3 raw/release_check.py source old/blood new/blood --revision "$SOURCE_REV" \
             --checkout-std --package html --package xml --package config --package log \
             --package rational --package toml --out results --summary results/summary.json
+          python3 raw/pilots.py motion-source aws-source --blood new/blood --run > results/pilots.json
       - name: Summarize and draft possible regressions
         if: always() && hashFiles('results/matrix.json') != ''
         run: |
