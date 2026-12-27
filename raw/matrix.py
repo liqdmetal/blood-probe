@@ -123,7 +123,8 @@ def main():
     binaries = [path.resolve(strict=True) for path in (args.baseline, args.candidate)]
     tools = []
     for binary in binaries:
-        version = subprocess.check_output([binary, "--version"], env=env, text=True).strip()
+        version = subprocess.check_output([binary, "--version"], env=env, text=True,
+                                          timeout=args.timeout).strip()
         tools.append(dict(version=version, sha256=hashlib.sha256(binary.read_bytes()).hexdigest()))
     if tools[0]["sha256"] == tools[1]["sha256"]:
         cli.error("Choose different compiler binaries")
