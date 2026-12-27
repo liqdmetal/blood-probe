@@ -1,0 +1,6 @@
+Package {
+    name: "nativecheck"
+    src: "."
+    ffi: Ffi {}
+    deps: []
+}

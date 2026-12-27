@@ -1,0 +1,56 @@
+namespace nativecheck
+
+// Tiny deterministic workload for the probe. Fixed inputs only: no clock,
+// randomness, files, network or allocation. Expected values come from
+// Python integer arithmetic and are written as literals.
+
+// One linear step modulo 2^31. Every intermediate stays under 2^63.
+fn step(x: u64) -> u64 {
+    (x * 1103515245u64 + 12345u64) % 2147483648u64
+}
+
+// Fold n steps modulo the prime 2^31 - 1.
+fn fold(n: u64) -> u64 {
+    let acc: u64 = 0u64
+    let i: u64 = 0u64
+    while i < n {
+        acc = (acc + step(i)) % 2147483647u64
+        i += 1u64
+    }
+    acc
+}
+
+// Pack four bytes into one little-endian word.
+fn word32(b0: u64, b1: u64, b2: u64, b3: u64) -> u64 {
+    b0 | (b1 << 8u64) | (b2 << 16u64) | (b3 << 24u64)
+}
+
+test "linear step matches the reference table" {
+    let expected = [
+        12345u64, 1103527590u64, 59559187u64, 1163074432u64,
+        119106029u64, 1222621274u64, 178652871u64, 1282168116u64,
+        238199713u64, 1341714958u64, 297746555u64, 1401261800u64,
+    ]
+    let i: u64 = 0u64
+    while i < 12u64 {
+        assert step(i) == expected[i]
+        i += 1u64
+    }
+}
+
+test "fold is deterministic across sizes" {
+    assert fold(0u64) == 0u64
+    assert fold(1u64) == 12345u64
+    assert fold(2u64) == 1103539935u64
+    assert fold(5u64) == 297795936u64
+    assert fold(10u64) == 266185574u64
+    assert fold(100u64) == 1350780434u64
+    assert fold(1000u64) == 511872598u64
+    assert fold(1000u64) == fold(1000u64)
+}
+
+test "packed word uses little-endian byte order" {
+    assert word32(1u64, 2u64, 3u64, 4u64) == 67305985u64
+    assert word32(255u64, 0u64, 0u64, 255u64) == 4278190335u64
+    assert word32(0u64, 0u64, 0u64, 0u64) == 0u64
+}
