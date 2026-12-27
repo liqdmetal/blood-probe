@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blood Probe · Release lab</title>
+<meta name="description" content="Explore independent Blood package test results, performance measurements and reproducible regressions.">
+<style>
+*{box-sizing:border-box}body{--ink:#182332;--dim:#526174;--line:#d9dfe7;--red:#bd2543;--mint:#087160;--blue:#375477;background:#f4f5f7;color:var(--ink);font:16px/1.55 system-ui,sans-serif;margin:0}main,nav,footer{max-width:1120px;margin:auto;padding:0 26px}nav,.flex,.controls,.legend,.brand{display:flex;align-items:center;gap:16px;flex-wrap:wrap}nav,.flex{justify-content:space-between}nav{padding-block:22px;border-bottom:1px solid var(--line)}.brand{font-size:19px;letter-spacing:-.6px;font-weight:780;gap:10px}svg{width:36px;height:36px}a{color:var(--blue);text-underline-offset:4px;font-weight:600}a:hover{color:var(--red)}nav a,footer a{font-size:14px}.eyebrow,th,.tag{font:600 12px/1.6 ui-monospace,monospace;text-transform:uppercase;letter-spacing:1.3px}.eyebrow{color:var(--red)}h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,5.5vw,60px);letter-spacing:-.052em;line-height:1.08;margin:12px 0 16px}h2{font-size:25px;letter-spacing:-.8px}header{padding:42px 0 30px}p,small,footer{color:var(--dim)}header p{max-width:670px}.panel{border:1px solid var(--line);border-radius:16px;padding:26px;background:white;margin-bottom:20px}.hero{background:#182332;color:white;display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:30px}.hero p,.hero small{color:#c8d3e1}.hero a{color:#fff}.hero>div+div{border-left:1px solid #465568;padding-left:30px}.big{font-size:50px;font-weight:740;line-height:1.1;letter-spacing:-2px}.hero h2{font-size:21px;line-height:1.3;margin:6px 0}.hero a{display:inline-block;margin-top:14px;font-size:14px}.hero .eyebrow{color:#ff9ab1}.meta{font-size:14px;margin:8px 0 18px}.controls{gap:8px}button,select,input{font:inherit;font-size:14px;color:inherit;background:white;border:1px solid #c2cad5;border-radius:8px;padding:9px 12px;max-width:100%;min-width:0}button,select{cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}:focus-visible{outline:3px solid #248acc;outline-offset:3px}.legend{font-size:14px;margin:16px 0}.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}.a{background:var(--blue)}.b{background:var(--red)}.plot{display:grid;grid-template-columns:100px minmax(0,1fr) 74px;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}.plot small{display:block;font-size:12px}.series{display:grid;grid-template-columns:1fr 80px;gap:8px;align-items:center;font:13px/1.6 ui-monospace,monospace;text-align:right}.rail{background:#eff2f5;border-radius:3px;overflow:hidden}.bar,.rail{height:10px}.bar{border-radius:3px}.delta{text-align:right;font-size:14px;font-weight:650}.grow{color:var(--red)}.shrink{color:var(--mint)}.foot{border-top:1px solid var(--line);padding-top:16px;margin-top:10px;font-size:14px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}td,th{padding:11px 9px;border-bottom:1px solid var(--line);text-align:right}td:first-child,th:first-child{text-align:left}td:first-child{font-family:ui-monospace,monospace;font-weight:bold}th{background:#f5f7fa;color:var(--dim)}.tag{letter-spacing:.3px;color:var(--mint)}.warn{color:#9b4709}.count{font-size:14px;margin:12px 0}footer{padding-block:8px 36px;font-size:14px}.more{margin-top:14px}.hide{display:none}
+@media(max-width:650px){main,nav,footer{padding-inline:14px}.hero{grid-template-columns:1fr;gap:20px}.hero>div+div{border:0;border-top:1px solid #465568;padding:18px 0 0}.panel{padding:17px}nav{gap:10px}.plot{grid-template-columns:66px minmax(0,1fr) 53px;gap:6px;font-size:14px}.series{grid-template-columns:1fr 53px;font-size:12px}.delta{font-size:12px}.plot small{font-size:10px}td,th{padding:10px 4px;font-size:12px}.tag{font-size:10px}.controls{width:100%}header{padding:28px 0 22px}.legend{gap:10px}input{width:100%}}
+</style>
+</head>
+<body>
+<nav><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#bd2543"/><path d="M5 21H12L16 11L23 30L27 21H35" stroke="white" fill="none" stroke-width="3" stroke-linejoin="round"/></svg>Blood Probe</div>
+<div class="controls"><a href="#compat">Packages</a><a href="https://github.com/liqdmetal/blood-probe">GitHub ↗</a></div></nav>
+<main>
+<header><div class="eyebrow">Independent release lab</div><h1>How does Blood hold up?</h1>
+<p>Compare compiler releases on the same source. Explore package results, measure test time and memory, and replay a regression from the saved evidence.</p></header>
+<noscript>Enable JavaScript to explore the reports or <a href="https://github.com/liqdmetal/blood-probe/tree/main/reports">read the Markdown reports</a>.</noscript>
+<section class="panel hero"><div><div class="big" id="total"></div><h2 id="suite"></h2><p id="build"></p><a data-report="round32/README.md">Read the integrated test report →</a></div>
+<div><div class="eyebrow">Regression replay</div><h2>19 tests refused. All 62 restored.</h2><p>See how a one-line change in CLI derive brought the config suite back on Blood 0.0.24.</p><a data-report="round38/README.md">Replay the fix offline →</a></div></section>
+<section class="panel" id="performance"><div class="flex"><h2>Test performance</h2><div class="controls"><button id="wall" aria-pressed="true">Wall time</button><button id="rss" aria-pressed="false">Peak RSS</button><select id="sample" aria-label="Performance snapshot"></select></div></div>
+<p class="meta" id="method"></p><div class="legend" id="legend"></div><div id="chart" aria-live="polite"></div>
+<p class="foot">Each pair compares medians within one snapshot. Positive changes mean more time or memory. Timing includes compilation and testing. Host load and CPU affinity varied between rounds. <a id="samples">Raw samples</a> · <a data-report="round37/README.md">Method</a></p></section>
+<section class="panel" id="compat"><div class="flex"><h2>Package compatibility</h2><select id="matrix" aria-label="Package comparison"></select></div><p id="source" class="meta"></p>
+<div class="controls"><input id="search" type="search" aria-label="Filter package names" placeholder="Find a package"><button id="diff" aria-pressed="false">Changes and errors</button></div>
+<p id="count" class="count" aria-live="polite"></p>
+<div class="scroll"><table><thead><tr><th>Package</th><th id="old"></th><th id="new"></th><th>Result</th></tr></thead><tbody id="rows"></tbody></table></div>
+<button id="more" class="more">Show all packages</button>
+<p class="foot">Numbers count tests in fully passing packages. Each comparison has its own source and library setup. Counts across reports overlap. <a id="matrixLink">Read the comparison</a></p></section>
+</main>
+<footer class="flex"><span>Reviewed snapshots · Linux x86-64</span><div class="controls"><a href="https://github.com/liqdmetal/blood-probe/actions/workflows/releases.yml">Release checks</a><a href="https://github.com/liqdmetal/blood-probe/issues/new?template=workload.md">Suggest a workload</a></div></footer>
+<script>
+const data={"total":1150,"packages":26,"compiler":"0.0.24","matrices":[{"title":"Blood \u00b7 bundled library","folder":"round33","versions":["0.0.23","0.0.24"],"rows":[["config","load error",62,"new pass"],["log","error",68,"new pass"],["rational","error","error","unresolved"],["arrow",42,42,"same count"],["bitmap",27,27,"same count"],["blas",10,10,"same count"],["cache",79,79,"same count"],["cbor",50,50,"same count"],["color",40,40,"same count"],["decimal",16,16,"same count"],["fuzzy",22,22,"same count"],["graph",39,39,"same count"],["html",139,139,"same count"],["math",43,43,"same count"],["metrics",35,35,"same count"],["motion",41,41,"same count"],["msgpack",61,61,"same count"],["noise",34,34,"same count"],["pool",21,21,"same count"],["ratelimit",49,49,"same count"],["semver",14,14,"same count"],["sketch",45,45,"same count"],["timeline",36,36,"same count"],["toml",82,82,"same count"],["trie",40,40,"same count"],["xml",23,23,"same count"]],"revision":"529e10f","platform":"Linux-x86_64"},{"title":"Blood Browser \u00b7 isolated packages","folder":"round35","versions":["0.0.23","0.0.24"],"rows":[["base",3,3,"same count"],["css",266,266,"same count"],["dom",10,10,"same count"],["html",33,33,"same count"],["unorm",4,4,"same count"]],"revision":"7de0bf2","platform":"Linux-x86_64"},{"title":"Blood \u00b7 checkout library","folder":"round37/gate37","versions":["0.0.23","0.0.24"],"rows":[["config",62,62,"same count"],["html",139,139,"same count"],["log",68,68,"same count"],["rational",21,21,"same count"],["toml",82,82,"same count"],["xml",23,23,"same count"]],"revision":"f41f089","platform":"Linux-x86_64"}],"snapshots":[{"number":34,"versions":["0.0.23","0.0.24"],"rows":[{"name":"html","tests":139,"runs":6,"wall":[2338.557,2657.3825],"rss":[993.41796875,1012.25390625]},{"name":"xml","tests":23,"runs":6,"wall":[1088.619,1244.4164999999998],"rss":[716.083984375,781.291015625]},{"name":"config","tests":62,"runs":6,"wall":[2028.5185,2219.3345],"rss":[990.744140625,1010.1953125]},{"name":"log","tests":68,"runs":6,"wall":[2001.661,2105.1335],"rss":[1073.9609375,1049.44140625]},{"name":"rational","tests":21,"runs":6,"wall":[840.4925,850.3530000000001],"rss":[683.7734375,693.09765625]},{"name":"toml","tests":82,"runs":6,"wall":[5156.616,5192.0185],"rss":[870.236328125,894.748046875]}],"platform":"Linux-x86_64","revision":"f41f089"},{"number":37,"versions":["0.0.23","0.0.24"],"rows":[{"name":"html","tests":139,"runs":4,"wall":[3516.369,3952.4485],"rss":[894.095703125,872.63671875]},{"name":"xml","tests":23,"runs":4,"wall":[1314.8094999999998,1525.493],"rss":[636.158203125,685.603515625]}],"platform":"Linux-x86_64","revision":"f41f089"}]};
+const $=id=>document.getElementById(id);
+const report="https://github.com/liqdmetal/blood-probe/blob/main/reports/";
+document.querySelectorAll("[data-report]").forEach(a=>a.href=report+a.dataset.report);
+$("total").textContent=data.total.toLocaleString("en-US");
+$("suite").textContent="tests passed across "+data.packages+" packages";
+$("build").textContent="Blood "+data.compiler+" · Linux x86-64 · Includes generated probes";
+function element(parent,tag,cls,text){
+  const node=document.createElement(tag);
+  node.className=cls;
+  if(text!==undefined) node.textContent=text;
+  parent.append(node);
+  return node;
+}
+let metric="wall",changed=false,expanded=false;
+data.snapshots.forEach((s,i)=>$("sample").add(new Option("Round "+s.number+" · "+s.rows.length+" packages",i)));
+function plot(){
+  const s=data.snapshots[$("sample").value],unit=metric==="wall"?"ms":"MiB";
+  const max=Math.max(...s.rows.flatMap(r=>r[metric]));
+  $("method").textContent=s.platform+" · "+s.revision+" · "+s.rows[0].runs+" runs per compiler · "+unit;
+  $("samples").href=report+"round"+s.number+"/performance.json";
+  $("legend").replaceChildren();
+  s.versions.forEach((v,i)=>{
+    const key=element($("legend"),"span","");
+    element(key,"span","dot "+(i?"b":"a"));
+    key.append("Blood "+v);
+  });
+  $("chart").replaceChildren();
+  for(const r of s.rows){
+    const pair=r[metric],delta=(pair[1]/pair[0]-1)*100;
+    const row=element($("chart"),"div","plot");
+    const title=element(row,"strong","",r.name);
+    element(title,"small","",r.tests+" tests");
+    const group=element(row,"div","");
+    pair.forEach((v,i)=>{
+      const item=element(group,"div","series");
+      const rail=element(item,"div","rail");
+      element(rail,"div","bar "+(i?"b":"a")).style.width=(100*v/max)+"%";
+      element(item,"span","",v.toFixed(1));
+      item.setAttribute("aria-label","Blood "+s.versions[i]+": "+v.toFixed(1)+" "+unit);
+    });
+    element(row,"div","delta "+(delta>0?"grow":"shrink"),(delta>0?"+":"")+delta.toFixed(1)+"%");
+  }
+}
+for(const id of ["wall","rss"]) $(id).onclick=()=>{
+  metric=id;
+  for(const k of ["wall","rss"]) $(k).setAttribute("aria-pressed",String(k===metric));
+  plot();
+};
+$("sample").onchange=plot;
+data.matrices.forEach((m,i)=>$("matrix").add(new Option(m.title,i)));
+function table(){
+  const m=data.matrices[$("matrix").value];
+  const query=$("search").value.trim().toLowerCase();
+  const rows=m.rows.filter(r=>r[0].includes(query)&&(!changed||r[3]!=="same count"));
+  $("source").textContent=m.platform+" · Source "+m.revision+" · "+m.rows.length+" packages";
+  $("matrixLink").href=report+m.folder+"/README.md";
+  $("old").textContent=m.versions[0];
+  $("new").textContent=m.versions[1];
+  $("rows").replaceChildren();
+  const visible=expanded?rows:rows.slice(0,8);
+  $("count").textContent=rows.length?"Showing "+visible.length+" of "+rows.length+" matches":"No packages match these filters.";
+  for(const r of visible){
+    const tr=element($("rows"),"tr","");
+    r.forEach((value,i)=>element(tr,"td",i===3?"tag "+(["unresolved","lost pass","fewer tests"].includes(value)?"warn":""):"",value));
+  }
+  $("more").hidden=rows.length<=8;
+  $("more").textContent=expanded?"Show fewer":"Show all packages";
+}
+$("matrix").onchange=()=>{expanded=false;$("search").value="";changed=false;$("diff").setAttribute("aria-pressed","false");table()};
+$("search").oninput=()=>{expanded=false;table()};
+$("diff").onclick=()=>{changed=!changed;$("diff").setAttribute("aria-pressed",String(changed));table()};
+$("more").onclick=()=>{expanded=!expanded;table()};
+plot();table();
+</script>
+</body>
+</html>

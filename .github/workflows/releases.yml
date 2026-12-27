@@ -1,0 +1,85 @@
+name: Blood release check
+on:
+  schedule:
+    - cron: '23 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blood-release-check
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      SOURCE_REV: f41f0892ae35ed200cbb8bbc991033278bd949d3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select the newest stable release pair
+        id: pair
+        run: |
+          curl -fsSL --retry 3 'https://api.github.com/repos/anomalyco/blood/releases?per_page=100' |
+            python3 raw/release_pair.py >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: previous
+        with:
+          path: .release-complete
+          key: release-v1-${{ env.SOURCE_REV }}-${{ steps.pair.outputs.old_sha }}-${{ steps.pair.outputs.new_sha }}
+          lookup-only: true
+      - name: Check out the fixed comparison source
+        if: github.event_name == 'workflow_dispatch' || steps.previous.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: liqdmetal/blood
+          ref: ${{ env.SOURCE_REV }}
+          path: source
+          persist-credentials: false
+          sparse-checkout: |
+            std
+            pkg
+      - name: Verify release archives and run six packages
+        id: run
+        if: github.event_name == 'workflow_dispatch' || steps.previous.outputs.cache-hit != 'true'
+        env:
+          OLD_URL: ${{ steps.pair.outputs.old_url }}
+          OLD_SHA: ${{ steps.pair.outputs.old_sha }}
+          NEW_URL: ${{ steps.pair.outputs.new_url }}
+          NEW_SHA: ${{ steps.pair.outputs.new_sha }}
+        run: |
+          install_release() {
+            mkdir "$1"
+            curl -fsSL --retry 3 "$2" -o "$1.tar.gz"
+            echo "$3  $1.tar.gz" | sha256sum -c -
+            tar -xzf "$1.tar.gz" -C "$1" --no-same-owner
+          }
+          install_release old "$OLD_URL" "$OLD_SHA"
+          install_release new "$NEW_URL" "$NEW_SHA"
+          python3 raw/release_check.py source old/blood new/blood --revision "$SOURCE_REV" \
+            --checkout-std --package html --package xml --package config --package log \
+            --package rational --package toml --out results --summary results/summary.json
+      - name: Summarize and draft possible regressions
+        if: always() && hashFiles('results/matrix.json') != ''
+        run: |
+          cat results/README.md >> "$GITHUB_STEP_SUMMARY"
+          python3 raw/triage.py results/matrix.json --out results/drafts.md || test "$?" -eq 1
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('results/matrix.json') != ''
+        with:
+          name: blood-${{ steps.pair.outputs.old }}-to-${{ steps.pair.outputs.new }}
+          path: |
+            results/*.md
+            results/*.json
+          retention-days: 30
+      - if: steps.run.outcome == 'success' && steps.previous.outputs.cache-hit != 'true'
+        run: touch .release-complete
+      - uses: actions/cache/save@v4
+        if: steps.run.outcome == 'success' && steps.previous.outputs.cache-hit != 'true'
+        with:
+          path: .release-complete
+          key: ${{ steps.previous.outputs.cache-primary-key }}

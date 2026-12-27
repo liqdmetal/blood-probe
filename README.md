@@ -1,5 +1,7 @@
 # Blood Probe
 
+[Explore the dashboard](https://liqdmetal.github.io/blood-probe/) · [Release checks](https://github.com/liqdmetal/blood-probe/actions/workflows/releases.yml) · [Run locally](raw/dashboard.md)
+
 Compare [Blood](https://github.com/anomalyco/blood) releases, reproduce
 regressions and verify fixes against the same workloads.
 
