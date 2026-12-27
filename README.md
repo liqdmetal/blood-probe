@@ -20,6 +20,10 @@ explained why seven rational tests could not run with either bundled library.
 The [comparison runner](raw/matrix.py) records compiler hashes and flags
 lost passes, unresolved packages and drops in test counts.
 
+The [performance dashboard](reports/round34/README.md) compares wall time
+and peak memory on six packages. [Run it locally](raw/performance.md) with
+optional limits for either metric.
+
 ## What we check
 
 - **Correctness.** Compare results against independent implementations. The
