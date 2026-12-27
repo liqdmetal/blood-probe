@@ -1,0 +1,298 @@
+{
+  "revision": "529e10f2d078734694b07af1b0851c4925daae64",
+  "platform": "Linux-x86_64",
+  "tools": [
+    {
+      "version": "blood 0.0.23 (#304e45c1, store vintage #ce5d0f30)",
+      "sha256": "94a976eface5c6d2aa6e47ecc67791e0efbd041c6cc01b56c430428855e3d654"
+    },
+    {
+      "version": "blood 0.0.24 (store vintage #e480e909)",
+      "sha256": "d3a0e24a5fc91c127fc4adf8ea4be7aa233795ffec217e6ed886522de62c35c9"
+    }
+  ],
+  "packages": [
+    {
+      "package": "arrow",
+      "baseline": {
+        "status": "pass",
+        "passed": 42
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 42
+      }
+    },
+    {
+      "package": "bitmap",
+      "baseline": {
+        "status": "pass",
+        "passed": 27
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 27
+      }
+    },
+    {
+      "package": "blas",
+      "baseline": {
+        "status": "pass",
+        "passed": 10
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 10
+      }
+    },
+    {
+      "package": "cache",
+      "baseline": {
+        "status": "pass",
+        "passed": 79
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 79
+      }
+    },
+    {
+      "package": "cbor",
+      "baseline": {
+        "status": "pass",
+        "passed": 50
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 50
+      }
+    },
+    {
+      "package": "color",
+      "baseline": {
+        "status": "pass",
+        "passed": 40
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 40
+      }
+    },
+    {
+      "package": "config",
+      "baseline": {
+        "status": "load error"
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 62
+      }
+    },
+    {
+      "package": "decimal",
+      "baseline": {
+        "status": "pass",
+        "passed": 16
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 16
+      }
+    },
+    {
+      "package": "fuzzy",
+      "baseline": {
+        "status": "pass",
+        "passed": 22
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 22
+      }
+    },
+    {
+      "package": "graph",
+      "baseline": {
+        "status": "pass",
+        "passed": 39
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 39
+      }
+    },
+    {
+      "package": "html",
+      "baseline": {
+        "status": "pass",
+        "passed": 139
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 139
+      }
+    },
+    {
+      "package": "log",
+      "baseline": {
+        "status": "error"
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 68
+      }
+    },
+    {
+      "package": "math",
+      "baseline": {
+        "status": "pass",
+        "passed": 43
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 43
+      }
+    },
+    {
+      "package": "metrics",
+      "baseline": {
+        "status": "pass",
+        "passed": 35
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 35
+      }
+    },
+    {
+      "package": "motion",
+      "baseline": {
+        "status": "pass",
+        "passed": 41
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 41
+      }
+    },
+    {
+      "package": "msgpack",
+      "baseline": {
+        "status": "pass",
+        "passed": 61
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 61
+      }
+    },
+    {
+      "package": "noise",
+      "baseline": {
+        "status": "pass",
+        "passed": 34
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 34
+      }
+    },
+    {
+      "package": "pool",
+      "baseline": {
+        "status": "pass",
+        "passed": 21
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 21
+      }
+    },
+    {
+      "package": "ratelimit",
+      "baseline": {
+        "status": "pass",
+        "passed": 49
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 49
+      }
+    },
+    {
+      "package": "rational",
+      "baseline": {
+        "status": "error"
+      },
+      "candidate": {
+        "status": "error"
+      }
+    },
+    {
+      "package": "semver",
+      "baseline": {
+        "status": "pass",
+        "passed": 14
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 14
+      }
+    },
+    {
+      "package": "sketch",
+      "baseline": {
+        "status": "pass",
+        "passed": 45
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 45
+      }
+    },
+    {
+      "package": "timeline",
+      "baseline": {
+        "status": "pass",
+        "passed": 36
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 36
+      }
+    },
+    {
+      "package": "toml",
+      "baseline": {
+        "status": "pass",
+        "passed": 82
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 82
+      }
+    },
+    {
+      "package": "trie",
+      "baseline": {
+        "status": "pass",
+        "passed": 40
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 40
+      }
+    },
+    {
+      "package": "xml",
+      "baseline": {
+        "status": "pass",
+        "passed": 23
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 23
+      }
+    }
+  ]
+}

@@ -12,6 +12,14 @@ and our probes. The browser check runs separately.
 
 [Package results](reports/round32/README.md) · [JSON](reports/round32/results.json) · [Browser example](raw/round30/README.md) · [Suggest a workload](https://github.com/liqdmetal/blood-probe/issues/new?template=workload.md)
 
+## Which Blood release works with this source?
+
+[Compare 0.0.23 and 0.0.24](reports/round33/notes.md) across 26 isolated
+packages. Switching standard libraries exposed a CLI ownership issue and
+explained why seven rational tests could not run with either bundled library.
+The [comparison runner](raw/matrix.py) records compiler hashes and flags
+lost passes, unresolved packages and drops in test counts.
+
 ## What we check
 
 - **Correctness.** Compare results against independent implementations. The
