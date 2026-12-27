@@ -12,6 +12,9 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/pkg"
 cp "$probe/round18/workspace.blood" "$work/"
 packages=(sketch arrow bitmap graph color semver toml metrics fuzzy timeline motion math blas decimal rational log config cache ratelimit)
+if [[ ${2:-} == --integrated ]]; then
+    packages+=(noise pool trie cbor msgpack xml)
+fi
 for p in "${packages[@]}" lz4 verify; do
     case "$p" in
         math|blas)
