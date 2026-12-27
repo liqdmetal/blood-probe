@@ -43,6 +43,7 @@ noted per row). Nothing pushed.
 | 15 | bgrep | `-S` folds patterns with no literals | `\p{Ll}` 6 lines (rg 4), `\p{Lowercase}` 6, `\P{Ll}` rc 1 / 0 lines (rg 4 lines rc 0), `foo\p{Lu}` 1 line (rg 4) | **still reproduces** |
 | 18 | bmd | list with unterminated HTML opener renders tight | `<ol><li><style>\n\n</li><li>bar</li></ol>` — still tight | **still reproduces** |
 | 13 | btoml | `--tagged` exits 2 on invalid input, toml-test wants 1 | invalid input rc **1**, valid rc 0, stderr `btoml: <stdin>:1:5: expected a value (byte 4)` | **fixed** |
+| 14 | bmd | `--gfm` autolink diverges on escaped email chars and `<` before URL | `a\_b@c.de` → `<p>a_<a href="mailto:b@c.de">b@c.de</a></p>`; `foo\+@bar.example.com` not linked; `<https://foo.bar/baz bim>` → `&lt;https://...&gt;`; `foo <https://x.y` → `foo &lt;https://x.y`; control plain URL autolinks correctly | **still reproduces** |
 | 16 | bgrep | `-U --json` one match record spanning lines | 1 match record, `lines.text` = `ab\ncd\n` | **still reproduces** |
 | 17 | bgrep | `-U --vimgrep` extra `:1:1:` row | five rows `<stdin>:1:1:ab` .. `<stdin>:2:3:cd` | **still reproduces** |
 | 29 | bgrep | `--engine auto` on `\b{start}foo` gives nothing | default, auto and hybrid all print `foo` rc 0 | **fixed** |
