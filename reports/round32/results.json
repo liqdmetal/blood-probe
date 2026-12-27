@@ -1,0 +1,138 @@
+{
+  "compiler": "blood 0.0.24 (store vintage #e480e909)",
+  "passed": 1150,
+  "packages": [
+    {
+      "package": "sketch",
+      "passed": 45,
+      "lint": "passed"
+    },
+    {
+      "package": "arrow",
+      "passed": 42,
+      "lint": "passed"
+    },
+    {
+      "package": "bitmap",
+      "passed": 27,
+      "lint": "passed"
+    },
+    {
+      "package": "graph",
+      "passed": 39,
+      "lint": "passed"
+    },
+    {
+      "package": "color",
+      "passed": 40,
+      "lint": "passed"
+    },
+    {
+      "package": "semver",
+      "passed": 15,
+      "lint": "passed"
+    },
+    {
+      "package": "toml",
+      "passed": 82,
+      "lint": "passed"
+    },
+    {
+      "package": "metrics",
+      "passed": 35,
+      "lint": "passed"
+    },
+    {
+      "package": "fuzzy",
+      "passed": 23,
+      "lint": "passed"
+    },
+    {
+      "package": "timeline",
+      "passed": 37,
+      "lint": "passed"
+    },
+    {
+      "package": "motion",
+      "passed": 43,
+      "lint": "passed"
+    },
+    {
+      "package": "math",
+      "passed": 44,
+      "lint": "passed"
+    },
+    {
+      "package": "blas",
+      "passed": 11,
+      "lint": "passed"
+    },
+    {
+      "package": "decimal",
+      "passed": 17,
+      "lint": "passed"
+    },
+    {
+      "package": "rational",
+      "passed": 22,
+      "lint": "passed"
+    },
+    {
+      "package": "log",
+      "passed": 68,
+      "lint": "baseline unchanged"
+    },
+    {
+      "package": "config",
+      "passed": 62,
+      "lint": "passed"
+    },
+    {
+      "package": "cache",
+      "passed": 80,
+      "lint": "passed"
+    },
+    {
+      "package": "ratelimit",
+      "passed": 49,
+      "lint": "passed"
+    },
+    {
+      "package": "noise",
+      "passed": 34,
+      "lint": "passed"
+    },
+    {
+      "package": "pool",
+      "passed": 21,
+      "lint": "passed"
+    },
+    {
+      "package": "trie",
+      "passed": 40,
+      "lint": "passed"
+    },
+    {
+      "package": "cbor",
+      "passed": 50,
+      "lint": "passed"
+    },
+    {
+      "package": "msgpack",
+      "passed": 61,
+      "lint": "passed"
+    },
+    {
+      "package": "xml",
+      "passed": 23,
+      "lint": "passed"
+    },
+    {
+      "package": "html",
+      "passed": 140,
+      "lint": "passed"
+    }
+  ],
+  "revision": "529e10f2d078734694b07af1b0851c4925daae64",
+  "platform": "Linux-x86_64"
+}

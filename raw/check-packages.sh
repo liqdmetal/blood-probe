@@ -13,7 +13,7 @@ mkdir "$work/pkg"
 cp "$probe/round18/workspace.blood" "$work/"
 packages=(sketch arrow bitmap graph color semver toml metrics fuzzy timeline motion math blas decimal rational log config cache ratelimit)
 if [[ ${2:-} == --integrated ]]; then
-    packages+=(noise pool trie cbor msgpack xml)
+    packages+=(noise pool trie cbor msgpack xml html)
 fi
 for p in "${packages[@]}" lz4 verify; do
     case "$p" in
@@ -32,6 +32,7 @@ done
 cd "$work"
 export BLOOD_NO_VERDICT_CACHE=1
 blood --version
+echo "Probe plan: ${packages[*]}"
 # The release compiler reports existing sleep_in_test warnings in log.
 # Compare the complete diagnostics and exit status before and after patching.
 log_lint() {
@@ -58,6 +59,7 @@ for file in round14/kll round15/quantiles round16/arrow round16/bitmap \
 done
 python3 "$probe/round18/oracle.py" > pkg/semver/oracle_tests.blood
 if [[ ${2:-} == --integrated ]]; then
+    python3 "$probe/escape_oracle.py" > pkg/html/oracle_tests.blood
     cp pkg/fuzzy/fuzzy_query.blood fuzzy_original.blood
     patch --force --reverse --fuzz=0 fuzzy_original.blood < <(sed '/^--- a\/pkg\/fuzzy\/fuzzy_tests.blood/,$d' "$probe/round20/fuzzy.patch")
     python3 "$probe/round20/oracle.py" fuzzy_original.blood > pkg/fuzzy/oracle_tests.blood
@@ -99,3 +101,4 @@ for p in "${packages[@]}"; do
         fi
     )
 done
+echo "Probe complete"

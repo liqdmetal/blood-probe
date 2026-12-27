@@ -1,4 +1,50 @@
-# blood-probe
+# Blood Probe
+
+Independent regression tests, reference comparisons and performance experiments
+for [Blood](https://github.com/anomalyco/blood). We turn unexpected behavior
+into a small example that another developer can run, then test a proposed fix
+against the same input.
+
+**1,150 tests passed across 26 packages** on the
+[tested fork revision](https://github.com/liqdmetal/blood/tree/529e10f2d078734694b07af1b0851c4925daae64)
+with Blood 0.0.24 on Linux x86-64. This total includes Blood's package tests
+and our probes. The browser check runs separately.
+
+[Package results](reports/round32/README.md) · [JSON](reports/round32/results.json) · [Browser example](raw/round30/README.md) · [Suggest a workload](https://github.com/liqdmetal/blood-probe/issues/new?template=workload.md)
+
+## What we check
+
+- **Correctness.** Compare results against independent implementations. The
+  [HTML probe](raw/escape_oracle.py) checks text and quoted attributes on 205
+  inputs against Python's html.escape, normalizing the apostrophe spelling.
+  The 410 comparisons run inside one Blood test.
+- **Allocations.** Measure the operation after setup. For example, closing a
+  [pool with 128 active keys](https://github.com/anomalyco/blood/issues/8336)
+  went from 12 allocations to one in the tested case. Throughput is a separate measurement.
+- **Applications.** A [local Blood Browser fixture](raw/round30/browser.py)
+  exercises six MCP tools, a form, JavaScript and XML without a model or remote site.
+
+## Reproduce the package report
+
+Use Bash, Python 3.9+, GNU patch and Blood 0.0.24 on Linux. Run from this
+repository with a clean checkout of the linked Blood fork, including its std
+directory. Review the source first because the suite executes package tests.
+
+```bash
+set -eo pipefail
+src=../blood
+revision=$(git -C "$src" rev-parse HEAD)
+bash raw/check-packages.sh "$src" --integrated 2>&1 | tee probe.log
+python3 raw/report.py probe.log --revision "$revision" \
+    --platform "$(uname -s)-$(uname -m)" --out "run-$revision"
+```
+
+Use a new output directory for each run. The report tool rejects incomplete
+logs, duplicate package results and skipped or refused tests. Run
+`python3 raw/test_report.py` to check the parser. For the older 19-package
+patch replay, omit `--integrated` and use upstream revision `33adaff`.
+
+## Earlier work
 
 [Round 30](raw/round30/README.md) adds a local Blood Browser MCP test and expands integrated coverage to 25 packages.
 [Round 25](raw/round25/README.md) covers LRU misses and keyed rate limits.
@@ -9,13 +55,6 @@
 [Round 20](raw/round20/README.md) covers histogram bounds and escaped fuzzy queries.
 [Round 19](raw/round19/README.md) covers TOML path parsing.
 [Round 18](raw/round18/README.md) covers SemVer prerelease comparison.
-Run `bash raw/check-packages.sh /path/to/blood-source` with Blood, Python 3
-and GNU patch installed to replay rounds 14–25 in a temporary workspace.
-Use upstream `33adaff` for the historical patches or pass `--integrated` as
-the second argument to test the fork with its changes already applied.
-Include the matching `std` directory in the source checkout.
-The source directory is read only. Start with unpatched sources. A patch
-failure on another revision may indicate upstream drift or an integrated fix.
 
 [Round 17](raw/round17/README.md) covers graph weight updates, short-path
 reachability and CSS color name lookup.
@@ -29,16 +68,9 @@ endpoint queries, with shuffled and small batches as controls.
 [Round 14](raw/round14/README.md) includes the KLL exact-merge fix, dense
 histogram optimization, regression tests and a reproducible Blood benchmark.
 
-Differential-testing probes, issue reports, and suggested patches for the Blood language
-(anomalyco/blood, v0.0.19 to v0.0.21 pre-alpha, December 2026).
-
-`RESULTS.md` is the report: what was tested, the benchmark numbers, and every upstream finding.
-`issues/` holds the exact issue bodies and patch comments posted to anomalyco/blood.
-`raw/` holds the harnesses (Python) and patch-application scripts used to reproduce everything.
-
 ## Layout
 
-- `RESULTS.md` — report, all rounds (Windows tool differentials, dev build on the lab 3090, jq.test conformance, patches).
+- `RESULTS.md` — early reports (Windows tool differentials, dev build on the lab 3090, jq.test conformance, patches).
 - `issues/01..55-*.md` and `*.patch` — upstream issue bodies, comments and diffs as posted.
 - `raw/` — differential/fuzz/probe scripts, plus `apply_*.py` scripts that patch a `dev` source tree.
 - `raw/round13/<lane>/` — round 13 library harnesses: Python generators and drivers, plus the small Blood programs they drive (`apps/`). Paths point at the lab machine.
