@@ -1,0 +1,84 @@
+{
+  "project": "blood",
+  "revision": "427981f4d5a53da52eaa1f70b75170bd23c2de46",
+  "platform": "Linux-x86_64",
+  "std": "checkout",
+  "tools": [
+    {
+      "version": "blood 0.0.24 (store vintage #e480e909)",
+      "sha256": "d3a0e24a5fc91c127fc4adf8ea4be7aa233795ffec217e6ed886522de62c35c9"
+    },
+    {
+      "version": "blood 0.0.25 (store vintage #e480e909)",
+      "sha256": "1b4f8035447afe307ce1c48239579948ddab8b0014e09f44661e7eafd63192de"
+    }
+  ],
+  "packages": [
+    {
+      "package": "config",
+      "baseline": {
+        "status": "pass",
+        "passed": 60
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 60
+      }
+    },
+    {
+      "package": "html",
+      "baseline": {
+        "status": "pass",
+        "passed": 138
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 138
+      }
+    },
+    {
+      "package": "log",
+      "baseline": {
+        "status": "pass",
+        "passed": 65
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 65
+      }
+    },
+    {
+      "package": "rational",
+      "baseline": {
+        "status": "pass",
+        "passed": 18
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 18
+      }
+    },
+    {
+      "package": "toml",
+      "baseline": {
+        "status": "pass",
+        "passed": 79
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 79
+      }
+    },
+    {
+      "package": "xml",
+      "baseline": {
+        "status": "pass",
+        "passed": 22
+      },
+      "candidate": {
+        "status": "pass",
+        "passed": 22
+      }
+    }
+  ]
+}
