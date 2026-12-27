@@ -1,0 +1,37 @@
+{
+  "tool": "community-compat",
+  "ok": true,
+  "opt_in": true,
+  "project": "native",
+  "compiler": {
+    "version": "blood 0.0.23 (#304e45c1, store vintage #ce5d0f30)",
+    "status": "pass"
+  },
+  "timeout_seconds": 120.0,
+  "commands": [
+    {
+      "name": "check",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 138.6,
+      "tail": "ok: check"
+    },
+    {
+      "name": "test",
+      "status": "pass",
+      "exit_code": 0,
+      "timed_out": false,
+      "duration_ms": 468.1,
+      "tail": "ok listed=0 picked=3 executed=3 passed=3 failed=0 skipped=0 refused=0",
+      "summary": {
+        "picked": 3,
+        "executed": 3,
+        "passed": 3,
+        "failed": 0,
+        "skipped": 0,
+        "refused": 0
+      }
+    }
+  ]
+}

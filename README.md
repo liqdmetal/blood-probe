@@ -26,6 +26,21 @@ optional limits for either metric.
 
 ## Community compatibility
 
+Run checks and tests for a **trusted local Blood project** with Python 3.9+
+and a local compiler. Try the [native arithmetic workload](raw/native/README.md)
+from the repository root.
+
+```sh
+python3 raw/community.py raw/native --blood /path/to/blood --run
+```
+
+Replace `raw/native` with your project directory. The runner requires
+`--run` because tests execute project code with your permissions.
+Use `--timeout 60` to limit each command to 60 seconds (default 120) and
+`--out result.json` to save the JSON printed to stdout. Review the output
+before sharing it. Compiler diagnostics can include paths or private data.
+[Sample results and exit codes](reports/round36/README.md)
+
 [Blood Browser](reports/round35/notes.md) passed 316 tests across five
 isolated packages on both releases. The [source comparison](reports/round35/README.md)
 complements the [offline browser exercise](raw/round30/README.md).
