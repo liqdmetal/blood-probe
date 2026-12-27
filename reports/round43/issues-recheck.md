@@ -14,8 +14,13 @@ noted per row). Nothing pushed.
 | pkg/git | `blood test pkg/git` | 116/116, rc 0 |
 | pkg/sketch | `blood test pkg/sketch` | 40/40, rc 0 |
 | pkg/graph | `blood test pkg/graph` | 38/38, rc 0 |
+| pkg/md | `blood test pkg/md` | 146/146, rc 0 |
+| pkg/regex | `blood test pkg/regex` | 443/443, rc 0 |
+| pkg/yaml | `blood test pkg/yaml` | 31/31, rc 0 |
+| pkg/lua | `blood test pkg/lua` | 63/63, rc 0 |
+| pkg/svg | `blood test pkg/svg` | 98/98, rc 0 |
 
-330 tests, 0 failures in the four packages the filed patches touch.
+**1,111 tests, 0 failures** across the nine packages the filed patches touch (grammar 136, git 116, sketch 40, graph 38, md 146, regex 443, yaml 31, lua 63, svg 98).
 
 ## 2. Apps built from the 0.0.25 source and re-run
 
