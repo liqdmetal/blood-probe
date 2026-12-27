@@ -58,6 +58,21 @@ Every package identical in status and count:
 [generated table](matrix-README.md) ·
 [six-package gate subset](gate43/README.md).
 
+
+## The three never-probed apps
+
+Run on the same 0.0.25 toolchain from the workspace root, headless:
+
+| App | Tests | Result |
+|---|---:|---|
+| bterm | 149 | pass |
+| blood-sd | 61 | pass |
+| blood-loc | 45 | pass |
+
+No display, TTY, network or GPU was needed. [Full note](apps.md) ·
+[machine-readable](apps.json). First measurement of all three — they are
+counted outside the 26-package matrix above.
+
 ## What this does and does not say
 
 - It says 0.0.25 compiles and runs every packaged library with the checkout
@@ -71,8 +86,7 @@ Every package identical in status and count:
 - Counts are not comparable with round41 (396 tests on six packages): that run
   compiled a pinned fork revision, this one the tag's own source. Both arms
   here see the same tree, so the comparison is internally fair.
-- Not run on 0.0.25: the 55 filed issues in `issues/`, and the three apps never
-  probed at all — `bterm`, `blood-sd`, `blood-loc`.
+- Not run on 0.0.25: the 55 filed issues in `issues/`.
 
 ## Next
 
