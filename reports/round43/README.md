@@ -123,10 +123,10 @@ pkg/graph 38 (330 tests, 0 failed). [Full note](issues-recheck.md).
 - Counts are not comparable with round41 (396 tests on six packages): that run
   compiled a pinned fork revision, this one the tag's own source. Both arms
   here see the same tree, so the comparison is internally fair.
-- Not run on 0.0.25: the 55 filed issues in `issues/`.
+- Not run on 0.0.25: the remaining filed issues in `issues/` (17 of 55 checked so far).
 
 ## Next
 
-1. Re-run the `raw/*.py` differential probes against 0.0.25 for the 55 issues.
+1. Re-check the remaining filed issues against 0.0.25 (17 of 55 done: 9 fixed, 8 reproduce).
 2. Probe `bterm`, `blood-sd`, `blood-loc` on 0.0.25.
 3. Re-run the community pilots (BloodMotion, Blood AWS, Blood Browser) on 0.0.25.
