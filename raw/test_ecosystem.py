@@ -13,6 +13,9 @@ REPORTS = ROOT / "reports/round41"
 class EcosystemTests(unittest.TestCase):
     def test_changes_and_candidate_filter(self):
         def fetch(path):
+            if path == ecosystem.TOPICS:
+                return {"items": [dict(full_name=name, fork=False, archived=False)
+                                  for name in ["a/new", "a/topic", "saboorsarem/Blood-Office"]]}
             if path == ecosystem.SEARCH:
                 return {"items": [dict(full_name=name, fork=False, archived=False)
                                   for name in [*ecosystem.PROJECTS, "a/new", "a/known"]] +
@@ -25,7 +28,7 @@ class EcosystemTests(unittest.TestCase):
                       candidates=["a/known"])
         before["projects"]["anomalyco/blood"]["head"] = "b" * 40
         after = ecosystem.collect(fetch, before)
-        self.assertEqual(after["new_candidates"], ["a/new"])
+        self.assertEqual(after["new_candidates"], ["a/new", "a/topic"])
         self.assertEqual([c["field"] for c in after["changes"]], ["head", "release"])
         self.assertEqual(ecosystem.collect(fetch, after)["changes"], [])
 

@@ -8,8 +8,10 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 PROJECTS = ("anomalyco/blood", "context-dot-dev/blood-browser", "bikinmotion/bloodmotion",
-            "guizmaii-opensource/blood-aws", "ngmisl/awesome-blood", "joe307bad/blood")
+            "guizmaii-opensource/blood-aws", "ngmisl/awesome-blood", "joe307bad/blood",
+            "raihankhan-rk/bloodwright", "saboorsarem/Blood-Office")
 SEARCH = "/search/repositories?q=%22Blood+language%22+in:description+fork:false&sort=updated&per_page=50"
+TOPICS = "/search/repositories?q=topic:blood-language+fork:false&sort=updated&per_page=50"
 
 
 def fetch(path):
@@ -36,7 +38,7 @@ def collect(get, previous):
         release = get(path + "/releases/latest")
         projects[repo] = {"head": sha, "committed": commit["commit"]["committer"]["date"],
                           "release": release["tag_name"] if release else None}
-    discovered = sorted({r["full_name"] for r in get(SEARCH)["items"]
+    discovered = sorted({r["full_name"] for query in (SEARCH, TOPICS) for r in get(query)["items"]
                          if not r["fork"] and not r["archived"]} - set(PROJECTS))
     changes = []
     for name, info in projects.items():

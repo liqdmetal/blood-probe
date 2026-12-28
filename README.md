@@ -59,7 +59,11 @@ optional limits for either metric.
 [Community results](reports/round42/README.md) cover selected BloodMotion
 geometry, Blood AWS queries, container image references and an offline form exercise with Blood Browser
 0.1.5. [Ecosystem watch](https://github.com/liqdmetal/blood-probe/actions/workflows/ecosystem.yml)
-tracks public repository and release changes daily.
+tracks public repository and release changes daily. The watch list includes
+[Bloodwright](https://github.com/raihankhan-rk/bloodwright) and
+[Blood Office](https://github.com/saboorsarem/Blood-Office). Discovery also
+checks the `blood-language` GitHub topic. This job collects metadata only.
+Candidate projects have not necessarily been compiled or tested.
 
 Run checks and tests for a **trusted local Blood project** with Python 3.9+
 and a local compiler. Try the [native arithmetic workload](raw/native/README.md)
