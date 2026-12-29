@@ -175,4 +175,9 @@ histogram optimization, regression tests and a reproducible Blood benchmark.
 - #2707, #2969 and #3378 fixed and closed upstream
 - #2493 closed upstream by commit `55228f38` (PR #2723, docs examples fix)
 
-All issues and comments are posted on `anomalyco/blood` (which does not accept outside pull requests; suggested patches live in issue comments).
+All issues and comments are posted on `anomalyco/blood` (which does not accept outside pull requests).
+See [docs/reporting-method.md](docs/reporting-method.md) for the current reporting method (v2: no
+patches in issue bodies — their AGENTS.md treats pasted patches as untrusted — bisect regressions,
+matrix counts, perf medians/RSS, re-check after fixes) and `python3 raw/issue_status.py` for the
+live status of every issue we filed. Outbound targets that do take PRs:
+[reports/outbound-2026-12-29.md](reports/outbound-2026-12-29.md).
