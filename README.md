@@ -1,5 +1,7 @@
 # Blood Probe
 
+[![Awesome Blood](https://img.shields.io/badge/Awesome-Blood-7a1f2b)](https://ngmisl.github.io/awesome-blood/)
+
 [Explore the dashboard](https://liqdmetal.github.io/blood-probe/) · [Release checks](https://github.com/liqdmetal/blood-probe/actions/workflows/releases.yml) · [Run locally](raw/dashboard.md)
 
 Compare [Blood](https://github.com/anomalyco/blood) releases, reproduce
